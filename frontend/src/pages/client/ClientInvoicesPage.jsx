@@ -10,7 +10,7 @@ export default function ClientInvoicesPage() {
   const api = useApi()
   const { auth } = useAuth()
   const [invoices, setInvoices] = useState([])
-  const [currentCycle, setCurrentCycle] = useState(null)
+  const [openCycles, setOpenCycles] = useState([])
   const [downloadingId, setDownloadingId] = useState(null)
   const [downloadingCsvKey, setDownloadingCsvKey] = useState(null)
   const [error, setError] = useState('')
@@ -22,7 +22,7 @@ export default function ClientInvoicesPage() {
       .then(([inv, cycle]) => {
         if (cancelled) return
         setInvoices(inv)
-        setCurrentCycle(cycle)
+        setOpenCycles(cycle.open_cycles || [])
       })
       .catch((err) => {
         if (!cancelled) setError(err.message)
@@ -77,30 +77,30 @@ export default function ClientInvoicesPage() {
             </tr>
           </thead>
           <tbody>
-            {currentCycle && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(currentCycle.cycle_start, currentCycle.cycle_end)}</td>
-                <td className="table-cell tabular-nums">{currentCycle.current_classes}</td>
+            {openCycles.map((oc) => (
+              <tr key={oc.cycle_start} className="table-row bg-warning-tint/50">
+                <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                <td className="table-cell tabular-nums">{oc.current_classes}</td>
                 <td className="table-cell tabular-nums">
-                  ₹{currentCycle.current_cycle_billed}
-                  {currentCycle.carried_forward_count > 0 && (
+                  ₹{oc.current_cycle_billed}
+                  {oc.carried_forward_count > 0 && (
                     <div className="text-xs text-warning">
-                      incl. ₹{currentCycle.carried_forward_amount} from {currentCycle.carried_forward_count} late-approved class{currentCycle.carried_forward_count === 1 ? '' : 'es'}
+                      incl. ₹{oc.carried_forward_amount} from {oc.carried_forward_count} late-approved class{oc.carried_forward_count === 1 ? '' : 'es'}
                     </div>
                   )}
                 </td>
                 <td className="table-cell"><Badge status="open" /></td>
                 <td className="table-cell text-center">
                   <button
-                    disabled={downloadingCsvKey === 'current'}
-                    onClick={() => handleDownloadCsv('current', currentCycle.cycle_start, currentCycle.cycle_end)}
+                    disabled={downloadingCsvKey === oc.cycle_start}
+                    onClick={() => handleDownloadCsv(oc.cycle_start, oc.cycle_start, oc.cycle_end)}
                     className="text-xs font-medium text-text-secondary hover:text-primary disabled:opacity-60 focus-ring"
                   >
-                    {downloadingCsvKey === 'current' ? 'Downloading…' : 'Attendance (CSV)'}
+                    {downloadingCsvKey === oc.cycle_start ? 'Downloading…' : 'Attendance (CSV)'}
                   </button>
                 </td>
               </tr>
-            )}
+            ))}
             {invoices.map((inv) => (
               <tr key={inv.id} className="table-row">
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
@@ -133,7 +133,7 @@ export default function ClientInvoicesPage() {
                 </td>
               </tr>
             ))}
-            {!loading && invoices.length === 0 && !currentCycle && (
+            {!loading && invoices.length === 0 && openCycles.length === 0 && (
               <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No invoices yet.</td></tr>
             )}
             {loading && (

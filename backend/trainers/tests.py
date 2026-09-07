@@ -529,6 +529,58 @@ class TrainerArchiveBlockersTests(APITestCase):
         self.assertEqual(response.status_code, 403)
 
 
+class TrainerCurrentCycleShowsEveryOpenCycleTests(APITestCase):
+    """A billing cycle left 'open' because nobody closed it before the next one
+    started must still show up here — regression test for a bug where
+    TrainerViewSet.current_cycle only ever looked at today's cycle, so a stale
+    older open cycle (with real, unpaid earnings) silently disappeared from the
+    trainer's admin profile page once the calendar rolled into the next cycle.
+    See billing.services.current_cycle_summary."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username='stale_cycle_trainer', password='x')
+        self.trainer = Trainer.objects.create(
+            user=user, name='Stale Cycle Trainer', phone_number='1', place='X', default_rate_per_class=Decimal('100'),
+        )
+        self.admin = get_user_model().objects.create_user(username='admin_stale_cycle', password='x', is_staff=True)
+        course = Course.objects.create(name='Stale Cycle Course', total_classes=24)
+        student = Student.objects.create(name='Stale Cycle Kid', grade='5', source_type='B2C')
+        enrollment = Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer,
+            start_date=datetime.date(2026, 8, 16), class_time='10:00', class_days='MON',
+        )
+        # An old cycle that was never closed, plus today's — both 'open' at once,
+        # same as a real forgotten-close scenario.
+        self.stale_cycle = BillingCycle.objects.create(
+            cycle_start=datetime.date(2026, 8, 16), cycle_end=datetime.date(2026, 8, 31), status='open',
+        )
+        Attendance.objects.create(enrollment=enrollment, date=datetime.date(2026, 8, 20), status='present', marked_by=self.trainer)
+        self.todays_cycle, _ = get_or_create_cycle()  # today's cycle also exists and is open
+        self.factory = APIRequestFactory()
+
+    def test_stale_open_cycle_is_included_alongside_todays(self):
+        request = self.factory.get(f'/api/trainers/{self.trainer.id}/current-cycle/')
+        force_authenticate(request, user=self.admin)
+        response = TrainerViewSet.as_view({'get': 'current_cycle'})(request, pk=self.trainer.id)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsInstance(response.data, list)
+        cycle_ranges = [(row['cycle_start'], row['cycle_end']) for row in response.data]
+        self.assertIn((self.stale_cycle.cycle_start, self.stale_cycle.cycle_end), cycle_ranges)
+        stale_row = next(r for r in response.data if r['cycle_start'] == self.stale_cycle.cycle_start)
+        self.assertEqual(stale_row['total_classes'], 1)
+        self.assertEqual(stale_row['total_amount'], Decimal('100.00'))
+
+    def test_todays_cycle_is_always_listed_first(self):
+        request = self.factory.get(f'/api/trainers/{self.trainer.id}/current-cycle/')
+        force_authenticate(request, user=self.admin)
+        response = TrainerViewSet.as_view({'get': 'current_cycle'})(request, pk=self.trainer.id)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data[0]['cycle_start'], self.todays_cycle.cycle_start)
+        self.assertEqual(response.data[-1]['cycle_start'], self.stale_cycle.cycle_start)
+
+
 class TrainerCourseRateInvalidFilterTests(APITestCase):
     """?trainer= previously went straight into a queryset filter with no validation —
     a non-numeric value raised an unhandled ValueError (500) instead of a clean 400."""

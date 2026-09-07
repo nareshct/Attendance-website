@@ -152,7 +152,7 @@ def trainer_totals_for_range(trainer, start, end, as_of=None):
     return total_classes, total_amount
 
 
-def current_cycle_summary(trainer):
+def current_cycle_summary(trainer, cycle=None):
     """Live totals for a trainer's in-progress cycle, including any PayoutAdjustment
     amounts already assigned to this cycle (added when a late-approved class's own
     cycle had already been paid out).
@@ -160,10 +160,15 @@ def current_cycle_summary(trainer):
     These are never "pending" — they're assigned to the current cycle the moment
     they're created, so they show up here immediately rather than waiting for a
     future cycle to close.
+
+    Defaults to today's cycle, but works for any still-open cycle you pass — e.g.
+    TrainerViewSet.current_cycle uses this for every open cycle, not just the one
+    matching today's date, in case an older one was never closed before the next
+    one started (see the comment there for why that matters).
     """
-    start, end = cycle_bounds_for_date(date.today())
-    cycle, _ = get_or_create_cycle()
-    total_classes, total_amount = trainer_totals_for_range(trainer, start, end)
+    if cycle is None:
+        cycle, _ = get_or_create_cycle()
+    total_classes, total_amount = trainer_totals_for_range(trainer, cycle.cycle_start, cycle.cycle_end)
 
     adjustments = PayoutAdjustment.objects.filter(trainer=trainer, applied_cycle=cycle)
     adjustment_total = adjustments.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
@@ -171,8 +176,8 @@ def current_cycle_summary(trainer):
 
     return {
         'cycle_id': cycle.id,
-        'cycle_start': start,
-        'cycle_end': end,
+        'cycle_start': cycle.cycle_start,
+        'cycle_end': cycle.cycle_end,
         'total_classes': total_classes + adjustment_count,
         'total_amount': total_amount + adjustment_total,
         'carried_forward_amount': adjustment_total,

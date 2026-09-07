@@ -468,6 +468,52 @@ class TrainerFacingBillingEndpointTests(APITestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class MyCurrentCycleViewOpenCyclesTests(APITestCase):
+    """Regression test mirroring TrainerViewSet.current_cycle's stale-open-cycle fix
+    (see trainers.tests.TrainerCurrentCycleShowsEveryOpenCycleTests) — a trainer's own
+    MyEarningsPage.jsx must also surface a forgotten, never-closed older cycle rather
+    than only ever showing today's, while every existing flat field on this response
+    (consumed by TrainerDashboard.jsx) keeps working unchanged."""
+
+    def setUp(self):
+        self.trainer = _make_trainer('open_cycles_trainer', Decimal('100'))
+        course = Course.objects.create(name='Open Cycles Course', total_classes=24)
+        student = Student.objects.create(name='Open Cycles Kid', grade='5', source_type='B2C')
+        enrollment = Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer,
+            start_date=datetime.date(2026, 8, 16), class_time='10:00', class_days='MON',
+        )
+        self.stale_cycle = BillingCycle.objects.create(
+            cycle_start=datetime.date(2026, 8, 16), cycle_end=datetime.date(2026, 8, 31), status='open',
+        )
+        Attendance.objects.create(enrollment=enrollment, date=datetime.date(2026, 8, 20), status='present', marked_by=self.trainer)
+        self.factory = APIRequestFactory()
+
+    def _get(self):
+        request = self.factory.get('/api/my-earnings/current/')
+        force_authenticate(request, user=self.trainer.user)
+        return MyCurrentCycleView.as_view()(request)
+
+    def test_flat_fields_still_describe_todays_cycle(self):
+        todays_cycle, _ = get_or_create_cycle()
+        response = self._get()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['cycle_start'], todays_cycle.cycle_start)
+        self.assertEqual(response.data['cycle_end'], todays_cycle.cycle_end)
+
+    def test_open_cycles_includes_the_stale_cycle_with_todays_first(self):
+        todays_cycle, _ = get_or_create_cycle()
+        response = self._get()
+        self.assertEqual(response.status_code, 200)
+        cycle_ranges = [(oc['cycle_start'], oc['cycle_end']) for oc in response.data['open_cycles']]
+        self.assertIn((self.stale_cycle.cycle_start, self.stale_cycle.cycle_end), cycle_ranges)
+        self.assertEqual(response.data['open_cycles'][0]['cycle_start'], todays_cycle.cycle_start)
+        self.assertEqual(response.data['open_cycles'][-1]['cycle_start'], self.stale_cycle.cycle_start)
+        stale_row = next(oc for oc in response.data['open_cycles'] if oc['cycle_start'] == self.stale_cycle.cycle_start)
+        self.assertEqual(stale_row['total_classes'], 1)
+        self.assertEqual(stale_row['total_amount'], Decimal('100.00'))
+
+
 class ClientInvoicePdfPermissionTests(APITestCase):
     """A trainer has no business seeing a B2B client's invoice — untested until now."""
 
@@ -1077,6 +1123,53 @@ class MyClientCurrentCycleViewTests(APITestCase):
         self.assertIn('current_cycle_billed', response.data)
         self.assertEqual(response.data['current_classes'], 1)
         self.assertEqual(response.data['current_cycle_billed'], Decimal('200.00'))
+
+
+class MyClientCurrentCycleViewOpenCyclesTests(APITestCase):
+    """Regression test mirroring ClientViewSet.earnings' stale-open-cycle fix (see
+    clients.tests.ClientEarningsShowsEveryOpenCycleTests) — a client's own
+    ClientInvoicesPage.jsx must also surface a forgotten, never-closed older cycle
+    rather than only ever showing today's, while every existing flat field on this
+    response (consumed by ClientDashboard.jsx) keeps working unchanged, and margin
+    fields (our_earning/trainer_cost) still never appear."""
+
+    def setUp(self):
+        self.trainer = _make_trainer('open_cycles_client_trainer', Decimal('100'))
+        self.client_user = get_user_model().objects.create_user(username='open_cycles_client', password='x')
+        self.client_obj = Client.objects.create(
+            company_name='Open Cycles Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+        )
+        course = Course.objects.create(name='Open Cycles Client Course', total_classes=24)
+        student = Student.objects.create(name='Open Cycles Client Kid', grade='5', source_type='B2B', client=self.client_obj)
+        enrollment = Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer,
+            start_date=datetime.date(2026, 8, 16), class_time='10:00', class_days='MON',
+        )
+        self.stale_cycle = BillingCycle.objects.create(
+            cycle_start=datetime.date(2026, 8, 16), cycle_end=datetime.date(2026, 8, 31), status='open',
+        )
+        Attendance.objects.create(enrollment=enrollment, date=datetime.date(2026, 8, 20), status='present', marked_by=self.trainer)
+        self.factory = APIRequestFactory()
+
+    def _get(self):
+        request = self.factory.get('/api/my-client-billing/current/')
+        force_authenticate(request, user=self.client_user)
+        return MyClientCurrentCycleView.as_view()(request)
+
+    def test_open_cycles_includes_the_stale_cycle_with_todays_first_and_no_margin_fields(self):
+        todays_cycle, _ = get_or_create_cycle()
+        response = self._get()
+        self.assertEqual(response.status_code, 200)
+        cycle_ranges = [(oc['cycle_start'], oc['cycle_end']) for oc in response.data['open_cycles']]
+        self.assertIn((self.stale_cycle.cycle_start, self.stale_cycle.cycle_end), cycle_ranges)
+        self.assertEqual(response.data['open_cycles'][0]['cycle_start'], todays_cycle.cycle_start)
+        self.assertEqual(response.data['open_cycles'][-1]['cycle_start'], self.stale_cycle.cycle_start)
+        stale_row = next(oc for oc in response.data['open_cycles'] if oc['cycle_start'] == self.stale_cycle.cycle_start)
+        self.assertEqual(stale_row['current_classes'], 1)
+        self.assertEqual(stale_row['current_cycle_billed'], Decimal('200.00'))
+        for oc in response.data['open_cycles']:
+            self.assertNotIn('our_earning', oc)
+            self.assertNotIn('trainer_cost', oc)
 
 
 class MyClientBillingHistoryViewTests(APITestCase):

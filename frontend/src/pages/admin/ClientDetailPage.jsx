@@ -795,15 +795,15 @@ export default function ClientDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {currentCycle && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(currentCycle.cycle_start, currentCycle.cycle_end)}</td>
-                <td className="table-cell tabular-nums">{currentCycle.current_classes}</td>
+            {(currentCycle?.open_cycles || []).map((oc) => (
+              <tr key={`${oc.cycle_start}-${oc.cycle_end}`} className="table-row bg-warning-tint/50">
+                <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                <td className="table-cell tabular-nums">{oc.current_classes}</td>
                 <td className="table-cell tabular-nums">
-                  ₹{currentCycle.current_cycle_billed}
-                  {currentCycle.carried_forward_count > 0 && (
+                  ₹{oc.current_cycle_billed}
+                  {oc.carried_forward_count > 0 && (
                     <div className="text-xs text-warning">
-                      incl. ₹{currentCycle.carried_forward_amount} from {currentCycle.carried_forward_count} late-approved class{currentCycle.carried_forward_count === 1 ? '' : 'es'}
+                      incl. ₹{oc.carried_forward_amount} from {oc.carried_forward_count} late-approved class{oc.carried_forward_count === 1 ? '' : 'es'}
                     </div>
                   )}
                 </td>
@@ -812,7 +812,7 @@ export default function ClientDetailPage() {
                 <td className="table-cell"></td>
                 <td className="table-cell"></td>
               </tr>
-            )}
+            ))}
             {invoices.map((inv) => (
               <tr key={inv.id} className="table-row">
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
@@ -847,7 +847,7 @@ export default function ClientDetailPage() {
                 </td>
               </tr>
             ))}
-            {invoices.length === 0 && !currentCycle && (
+            {invoices.length === 0 && !(currentCycle?.open_cycles?.length) && (
               <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">No closed billing cycles for this client yet.</td></tr>
             )}
           </tbody>

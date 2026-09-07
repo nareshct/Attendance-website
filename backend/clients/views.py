@@ -208,28 +208,50 @@ class ClientViewSet(ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def earnings(self, request, pk=None):
-        """Current cycle's live classes/billing, all-time profit, and outstanding pending pay-ins."""
+        """Live classes/billing for every one of this client's still-open cycles
+        (not just today's — see TrainerViewSet.current_cycle for why that matters:
+        an older cycle left open when nobody closed it before the next one started
+        would otherwise silently vanish from this page), plus all-time profit and
+        outstanding pending pay-ins.
+        """
         client = self.get_object()
-        current = client_current_cycle_totals(client)
+        # Guarantees today's cycle exists as a row even if nothing has touched it yet
+        # today — client_current_cycle_totals(client) (no cycle= arg) used to do this
+        # implicitly on every call; querying every open cycle by hand below doesn't,
+        # so this replaces that guarantee explicitly.
+        get_or_create_cycle()
+        # Newest first — see TrainerViewSet.current_cycle's identical ordering for why
+        # this always keeps the actual "current" (today's) cycle pinned to the top.
+        open_cycles = BillingCycle.objects.filter(status='open').order_by('-cycle_start')
+        open_cycle_rows = [client_current_cycle_totals(client, cycle=c) for c in open_cycles]
         all_time = client_all_time_totals(client)
 
         pending_amount = ClientInvoice.objects.filter(
             client=client, status='pending', cycle__status='closed',
         ).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
 
+        current_classes = sum(row['total_classes'] for row in open_cycle_rows)
+        current_revenue = sum(row['total_revenue'] for row in open_cycle_rows)
+        current_earning = sum(row['our_earning'] for row in open_cycle_rows)
+
         return Response({
-            'cycle_start': current['cycle_start'],
-            'cycle_end': current['cycle_end'],
-            'current_classes': current['total_classes'],
-            'previous_classes': all_time['total_classes'] - current['total_classes'],
+            'open_cycles': [
+                {
+                    'cycle_start': row['cycle_start'],
+                    'cycle_end': row['cycle_end'],
+                    'current_classes': row['total_classes'],
+                    'current_cycle_billed': row['total_revenue'],
+                    'carried_forward_amount': row['carried_forward_amount'],
+                    'carried_forward_count': row['carried_forward_count'],
+                }
+                for row in open_cycle_rows
+            ],
+            'previous_classes': all_time['total_classes'] - current_classes,
             'total_classes': all_time['total_classes'],
-            'current_cycle_billed': current['total_revenue'],
-            'carried_forward_amount': current['carried_forward_amount'],
-            'carried_forward_count': current['carried_forward_count'],
             'pending_amount': pending_amount,
-            'billed_to_client': current['total_revenue'] + pending_amount,
-            'current_earning': current['our_earning'],
-            'previous_earning': all_time['our_earning'] - current['our_earning'],
+            'billed_to_client': current_revenue + pending_amount,
+            'current_earning': current_earning,
+            'previous_earning': all_time['our_earning'] - current_earning,
             'total_earning': all_time['our_earning'],
         })
 

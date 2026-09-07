@@ -342,6 +342,66 @@ class ClientArchiveHardBlockTests(APITestCase):
         self.assertIn('client_unarchive', actions)
 
 
+class ClientEarningsShowsEveryOpenCycleTests(APITestCase):
+    """A billing cycle left 'open' because nobody closed it before the next one
+    started must still show up here — regression test for a bug where
+    ClientViewSet.earnings only ever looked at today's cycle, so a stale older
+    open cycle (with real, unbilled classes) silently disappeared from the
+    client's admin profile page once the calendar rolled into the next cycle."""
+
+    def setUp(self):
+        trainer_user = get_user_model().objects.create_user(username='stale_cycle_client_trainer', password='x')
+        self.trainer = Trainer.objects.create(
+            user=trainer_user, name='Stale Cycle Client Trainer', phone_number='1', place='X', default_rate_per_class=Decimal('100'),
+        )
+        self.admin = get_user_model().objects.create_user(username='admin_stale_cycle_client', password='x', is_staff=True)
+        self.client_obj = Client.objects.create(company_name='Stale Cycle Co', contact_phone='123', rate_per_class=Decimal('200'))
+        course = Course.objects.create(name='Stale Cycle Client Course', total_classes=24)
+        student = Student.objects.create(name='Stale Cycle Client Kid', grade='5', source_type='B2B', client=self.client_obj)
+        enrollment = Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer,
+            start_date=date(2026, 8, 16), class_time='10:00', class_days='MON',
+        )
+        self.stale_cycle = BillingCycle.objects.create(
+            cycle_start=date(2026, 8, 16), cycle_end=date(2026, 8, 31), status='open',
+        )
+        Attendance.objects.create(enrollment=enrollment, date=date(2026, 8, 20), status='present', marked_by=self.trainer)
+        self.factory = APIRequestFactory()
+
+    def _get_earnings(self):
+        from .views import ClientViewSet
+
+        request = self.factory.get(f'/api/clients/{self.client_obj.id}/earnings/')
+        force_authenticate(request, user=self.admin)
+        return ClientViewSet.as_view({'get': 'earnings'})(request, pk=self.client_obj.id)
+
+    def test_stale_open_cycle_is_included_in_open_cycles(self):
+        response = self._get_earnings()
+
+        self.assertEqual(response.status_code, 200, response.data)
+        cycle_ranges = [(oc['cycle_start'], oc['cycle_end']) for oc in response.data['open_cycles']]
+        self.assertIn((self.stale_cycle.cycle_start, self.stale_cycle.cycle_end), cycle_ranges)
+        stale_row = next(oc for oc in response.data['open_cycles'] if oc['cycle_start'] == self.stale_cycle.cycle_start)
+        self.assertEqual(stale_row['current_classes'], 1)
+        self.assertEqual(stale_row['current_cycle_billed'], Decimal('200.00'))
+        # No margin field ever leaks from this endpoint either.
+        self.assertNotIn('our_earning', response.data)
+
+    def test_todays_cycle_is_always_listed_first_and_auto_created(self):
+        # Today's cycle doesn't exist as a row yet at all — the endpoint itself must
+        # still guarantee it's there (previously an implicit side effect of
+        # client_current_cycle_totals(client) with no cycle= arg) and list it first,
+        # ahead of the older stale cycle that's already lower in the table by date.
+        from billing.services import get_or_create_cycle
+
+        response = self._get_earnings()
+
+        self.assertEqual(response.status_code, 200, response.data)
+        todays_cycle, _ = get_or_create_cycle()
+        self.assertEqual(response.data['open_cycles'][0]['cycle_start'], todays_cycle.cycle_start)
+        self.assertEqual(response.data['open_cycles'][-1]['cycle_start'], self.stale_cycle.cycle_start)
+
+
 class ClientEarningsHistoryReopenedCycleTests(APITestCase):
     """earnings_history() must use each 'open' cycle's own date range, not
     silently default to today's — normally only today's cycle is ever 'open',

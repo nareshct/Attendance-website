@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { downloadFile } from '../../api/client'
 import { Badge } from '../../components/Badge'
 import { Card, StatCard } from '../../components/Card'
@@ -110,22 +110,32 @@ export default function MyEarningsPage() {
   // Once that's happened, the Payout History table below shows that real row (with
   // its real status) instead of a stale "open" live figure.
   //
-  // But that settled Payout is a snapshot — the API keeps recomputing `current` live
-  // off attendance/adjustments, so if more classes get taught (or a late request gets
-  // approved) in this same still-open cycle after settling, the live total moves past
-  // what the Payout recorded. Comparing amounts (not just existence) catches that;
-  // currentCycleAdditional then surfaces the newly-accrued delta instead of silently
-  // hiding it behind the settled row's stale figure.
-  const currentCyclePayout = current && payouts.find(
-    (p) => p.cycle_start === current.cycle_start && p.cycle_end === current.cycle_end,
-  )
-  const currentCycleFullySettled = currentCyclePayout && Number(currentCyclePayout.total_amount) === Number(current.total_amount)
-  const currentCycleAdditional = currentCyclePayout && !currentCycleFullySettled
-    ? {
-      classes: current.total_classes - currentCyclePayout.total_classes,
-      amount: (Number(current.total_amount) - Number(currentCyclePayout.total_amount)).toFixed(2),
-    }
-    : null
+  // But that settled Payout is a snapshot — the API keeps recomputing each open
+  // cycle's totals live off attendance/adjustments, so if more classes get taught (or
+  // a late request gets approved) in that same still-open cycle after settling, the
+  // live total moves past what the Payout recorded. Comparing amounts (not just
+  // existence) catches that; `additional` then surfaces the newly-accrued delta
+  // instead of silently hiding it behind the settled row's stale figure.
+  //
+  // open_cycles itself covers every one of the trainer's still-open cycles (not just
+  // today's) — an older cycle left open when nobody closed it before the next one
+  // started would otherwise silently vanish from this table even though it's never
+  // been paid out. Newest first from the API, so today's actual current cycle is
+  // always the top row.
+  const openCycles = current?.open_cycles || []
+  const openCycleRows = openCycles.map((oc) => {
+    const matchingPayout = payouts.find(
+      (p) => p.cycle_start === oc.cycle_start && p.cycle_end === oc.cycle_end,
+    )
+    const fullySettled = matchingPayout && Number(matchingPayout.total_amount) === Number(oc.total_amount)
+    const additional = matchingPayout && !fullySettled
+      ? {
+        classes: oc.total_classes - matchingPayout.total_classes,
+        amount: (Number(oc.total_amount) - Number(matchingPayout.total_amount)).toFixed(2),
+      }
+      : null
+    return { ...oc, matchingPayout, additional }
+  })
 
   // No date-range filter here — the API call above already scopes this to exactly the
   // right set, including any carried-forward classes whose own date falls outside
@@ -309,65 +319,47 @@ export default function MyEarningsPage() {
             </tr>
           </thead>
           <tbody>
-            {current && !currentCyclePayout && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(current.cycle_start, current.cycle_end)}</td>
-                <td className="table-cell tabular-nums">{current.total_classes}</td>
-                <td className="table-cell tabular-nums">
-                  ₹{current.total_amount}
-                  {current.carried_forward_count > 0 && (
-                    <div className="text-xs text-warning">
-                      incl. ₹{current.carried_forward_amount} from {current.carried_forward_count} late-approved class{current.carried_forward_count === 1 ? '' : 'es'}
-                    </div>
-                  )}
-                </td>
-                <td className="table-cell"><Badge status="open" /></td>
-                <td className="table-cell text-center">
-                  <button
-                    disabled={downloadingCsvKey === 'current'}
-                    onClick={() => handleDownloadCsv('current', current.cycle_start, current.cycle_end)}
-                    className="text-xs font-medium text-text-secondary hover:text-primary disabled:opacity-60 focus-ring"
-                  >
-                    {downloadingCsvKey === 'current' ? 'Downloading…' : 'Attendance (CSV)'}
-                  </button>
-                </td>
-              </tr>
-            )}
-            {currentCycleAdditional && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(current.cycle_start, current.cycle_end)}</td>
-                <td className="table-cell tabular-nums">+{currentCycleAdditional.classes}</td>
-                <td className="table-cell tabular-nums">
-                  +₹{currentCycleAdditional.amount}
-                  <div className="text-xs text-warning">earned after the payout below was settled</div>
-                </td>
-                <td className="table-cell"><Badge status="open" /></td>
-                <td className="table-cell"></td>
-              </tr>
-            )}
-            {currentCyclePayout && (
-              <tr key={currentCyclePayout.id} className="table-row">
-                <td className="table-cell">{formatDateRange(currentCyclePayout.cycle_start, currentCyclePayout.cycle_end)}</td>
-                <td className="table-cell tabular-nums">{currentCyclePayout.total_classes}</td>
-                <td className="table-cell tabular-nums">
-                  ₹{currentCyclePayout.total_amount}
-                  {Number(currentCyclePayout.carried_forward_amount) > 0 && (
-                    <div className="text-xs text-text-tertiary">(incl. ₹{currentCyclePayout.carried_forward_amount} carried forward)</div>
-                  )}
-                </td>
-                <td className="table-cell"><Badge status={currentCyclePayout.paid_status} /></td>
-                <td className="table-cell text-center">
-                  <button
-                    disabled={downloadingCsvKey === currentCyclePayout.id}
-                    onClick={() => handleDownloadCsv(currentCyclePayout.id, currentCyclePayout.cycle_start, currentCyclePayout.cycle_end)}
-                    className="text-xs font-medium text-text-secondary hover:text-primary disabled:opacity-60 focus-ring"
-                  >
-                    {downloadingCsvKey === currentCyclePayout.id ? 'Downloading…' : 'Attendance (CSV)'}
-                  </button>
-                </td>
-              </tr>
-            )}
-            {history.map((p) => (
+            {openCycleRows.map((oc) => (
+              <Fragment key={`${oc.cycle_start}-${oc.cycle_end}`}>
+                {!oc.matchingPayout && (
+                  <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                    <td className="table-cell tabular-nums">{oc.total_classes}</td>
+                    <td className="table-cell tabular-nums">
+                      ₹{oc.total_amount}
+                      {oc.carried_forward_count > 0 && (
+                        <div className="text-xs text-warning">
+                          incl. ₹{oc.carried_forward_amount} from {oc.carried_forward_count} late-approved class{oc.carried_forward_count === 1 ? '' : 'es'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="table-cell"><Badge status="open" /></td>
+                    <td className="table-cell text-center">
+                      <button
+                        disabled={downloadingCsvKey === oc.cycle_start}
+                        onClick={() => handleDownloadCsv(oc.cycle_start, oc.cycle_start, oc.cycle_end)}
+                        className="text-xs font-medium text-text-secondary hover:text-primary disabled:opacity-60 focus-ring"
+                      >
+                        {downloadingCsvKey === oc.cycle_start ? 'Downloading…' : 'Attendance (CSV)'}
+                      </button>
+                    </td>
+                  </tr>
+                )}
+                {oc.additional && (
+                  <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                    <td className="table-cell tabular-nums">+{oc.additional.classes}</td>
+                    <td className="table-cell tabular-nums">
+                      +₹{oc.additional.amount}
+                      <div className="text-xs text-warning">earned after the payout below was settled</div>
+                    </td>
+                    <td className="table-cell"><Badge status="open" /></td>
+                    <td className="table-cell"></td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+            {payouts.map((p) => (
               <tr key={p.id} className="table-row">
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{p.total_classes}</td>
@@ -389,7 +381,7 @@ export default function MyEarningsPage() {
                 </td>
               </tr>
             ))}
-            {history.length === 0 && !current && (
+            {payouts.length === 0 && openCycleRows.length === 0 && (
               <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
             )}
           </tbody>

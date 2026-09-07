@@ -11,9 +11,14 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
 from audit.services import log_action
-from billing.models import Payout
+from billing.models import BillingCycle, Payout
 from billing.serializers import PayoutSerializer
-from billing.services import AlreadyDecidedCycleMismatch, current_cycle_summary, settle_trainer_current_cycle
+from billing.services import (
+    AlreadyDecidedCycleMismatch,
+    current_cycle_summary,
+    get_or_create_cycle,
+    settle_trainer_current_cycle,
+)
 from config.models import AuthToken
 from config.permissions import IsAdmin
 
@@ -164,9 +169,25 @@ class TrainerViewSet(ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='current-cycle')
     def current_cycle(self, request, pk=None):
-        """Admin-facing: live totals for this trainer's in-progress cycle, ahead of it closing into a Payout."""
+        """Admin-facing: live totals for every one of this trainer's still-open
+        cycles, ahead of each closing into a Payout — not just today's. Normally
+        there's only ever one open cycle (today's), but an older one is left
+        'open' if nobody closed it before the next one started; without checking
+        every open cycle here, that stale one's real earnings would silently
+        never show up on this page even though nothing has been paid out for it.
+        """
         trainer = self.get_object()
-        return Response(current_cycle_summary(trainer))
+        # Guarantees today's cycle exists as a row even if nothing has touched it yet
+        # today — current_cycle_summary(trainer) (no cycle= arg) used to do this
+        # implicitly on every call; querying every open cycle by hand below doesn't,
+        # so this replaces that guarantee explicitly.
+        get_or_create_cycle()
+        # Newest first — the actual "current" (today's) cycle always has the latest
+        # cycle_start of any open cycle (a stale, never-closed one is always older),
+        # so this keeps it pinned to the top with any forgotten older cycles trailing
+        # after it, in the same newest-first order as the closed Payout rows below.
+        open_cycles = BillingCycle.objects.filter(status='open').order_by('-cycle_start')
+        return Response([current_cycle_summary(trainer, cycle=c) for c in open_cycles])
 
 
 class TrainerCourseRateViewSet(ModelViewSet):

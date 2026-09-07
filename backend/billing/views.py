@@ -201,16 +201,44 @@ class MyClientCurrentCycleView(APIView):
     our_earning (the business's own profit margin on this client), which must never
     reach the client themselves. Only revenue-side fields (what they're billed) are
     included here.
+
+    Also includes open_cycles — every one of this client's still-open cycles (not
+    just today's), newest first, same reasoning as ClientViewSet.earnings: an older
+    cycle left open when nobody closed it before the next one started would otherwise
+    silently vanish from the client's own invoices page. The flat fields above stay
+    aimed at today's cycle specifically (ClientDashboard.jsx's hero tile), so existing
+    consumers of this endpoint are unaffected.
     """
 
     permission_classes = [IsClient]
 
     def get(self, request):
         client = request.user.client
+        # Guarantees today's cycle exists as a row even if nothing has touched it yet
+        # today — client_current_cycle_totals(client) (no cycle= arg) below does this
+        # implicitly for the flat fields, but open_cycles is queried by hand so it
+        # needs the same guarantee made explicit.
+        get_or_create_cycle()
         current = client_current_cycle_totals(client)
         pending_amount = ClientInvoice.objects.filter(
             client=client, status='pending', cycle__status='closed',
         ).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+
+        # Newest first — today's cycle always has the latest cycle_start of any open
+        # cycle (a stale, never-closed one is always older), so this keeps it pinned
+        # to the top with any forgotten older cycles trailing after it.
+        open_cycles = BillingCycle.objects.filter(status='open').order_by('-cycle_start')
+        open_cycle_rows = []
+        for oc in open_cycles:
+            totals = client_current_cycle_totals(client, cycle=oc)
+            open_cycle_rows.append({
+                'cycle_start': totals['cycle_start'],
+                'cycle_end': totals['cycle_end'],
+                'current_classes': totals['total_classes'],
+                'current_cycle_billed': totals['total_revenue'],
+                'carried_forward_amount': totals['carried_forward_amount'],
+                'carried_forward_count': totals['carried_forward_count'],
+            })
 
         return Response({
             'cycle_start': current['cycle_start'],
@@ -221,6 +249,7 @@ class MyClientCurrentCycleView(APIView):
             'carried_forward_count': current['carried_forward_count'],
             'pending_amount': pending_amount,
             'billed_to_client': current['total_revenue'] + pending_amount,
+            'open_cycles': open_cycle_rows,
         })
 
 
@@ -379,12 +408,28 @@ class CycleRevenueHistoryView(APIView):
 
 
 class MyCurrentCycleView(APIView):
-    """Trainer-facing: live totals for the in-progress cycle, ahead of it being closed into a Payout."""
+    """Trainer-facing: live totals for the in-progress cycle, ahead of it being closed
+    into a Payout.
+
+    Also includes open_cycles — every one of this trainer's still-open cycles (not
+    just today's), newest first, same reasoning as TrainerViewSet.current_cycle: an
+    older cycle left open when nobody closed it before the next one started would
+    otherwise silently vanish from the trainer's own earnings page. The flat fields
+    above stay aimed at today's cycle specifically (TrainerDashboard.jsx's hero tile
+    and the class-list toggle), so existing consumers of this endpoint are unaffected.
+    """
 
     permission_classes = [IsTrainer]
 
     def get(self, request):
-        return Response(current_cycle_summary(request.user.trainer))
+        trainer = request.user.trainer
+        current = current_cycle_summary(trainer)
+        # Newest first — today's cycle always has the latest cycle_start of any open
+        # cycle (a stale, never-closed one is always older), so this keeps it pinned
+        # to the top with any forgotten older cycles trailing after it.
+        open_cycles = BillingCycle.objects.filter(status='open').order_by('-cycle_start')
+        current.update(open_cycles=[current_cycle_summary(trainer, cycle=c) for c in open_cycles])
+        return Response(current)
 
 
 class AdminAlertsView(APIView):

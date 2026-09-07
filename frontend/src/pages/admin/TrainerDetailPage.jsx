@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ActiveStudentsModal } from '../../components/ActiveStudentsModal'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
@@ -45,7 +45,7 @@ export default function TrainerDetailPage() {
   const api = useApi()
   const [trainer, setTrainer] = useState(null)
   const [payouts, setPayouts] = useState([])
-  const [currentCycle, setCurrentCycle] = useState(null)
+  const [openCycles, setOpenCycles] = useState([])
   const [courses, setCourses] = useState([])
   const [enrollments, setEnrollments] = useState([])
   const [attendance, setAttendance] = useState([])
@@ -83,7 +83,7 @@ export default function TrainerDetailPage() {
   }, [api, id])
 
   const loadCurrentCycle = useCallback(() => {
-    return api(`/api/trainers/${id}/current-cycle/`).then(setCurrentCycle)
+    return api(`/api/trainers/${id}/current-cycle/`).then(setOpenCycles)
   }, [api, id])
 
   const loadAttendance = useCallback(() => {
@@ -282,31 +282,45 @@ export default function TrainerDetailPage() {
     .filter((p) => p.paid_status === 'pending')
     .reduce((sum, p) => sum + Number(p.total_amount), 0)
 
-  // Normally a cycle only ever appears as either the live "still open" row or a real
-  // Payout row, never both — Payout rows only exist for cycles that have formally
-  // closed. But an admin can settle just one trainer's current cycle early (see
-  // TrainerViewSet.settle_current_cycle, used when archiving someone with unpaid
-  // current-cycle earnings) without closing the cycle for anyone else, so a real
-  // Payout can now exist for a cycle that's still "open". Once that's happened, show
-  // the real (possibly paid/cancelled) row instead of the misleading live "open" one.
+  // Normally there's only ever one open cycle (today's) and it only ever appears as
+  // either the live "still open" row or a real Payout row, never both — Payout rows
+  // only exist for cycles that have formally closed. But two things can break that
+  // one-cycle assumption, both handled per-cycle below since either can happen to
+  // any of them independently:
   //
-  // But that settled Payout is a snapshot — current_cycle_summary() keeps recomputing
-  // live off Attendance/PayoutAdjustment, so if the trainer teaches (or gets a late
-  // request approved) again in this same still-open cycle after settling, the live
-  // total moves past what the Payout recorded. Comparing amounts (not just existence)
-  // catches that; currentCycleAdditional then surfaces the newly-accrued delta instead
-  // of silently swallowing it into the settled row's stale figure. Mirrors
-  // current_cycle_fully_settled in trainers/services.get_archive_blockers().
-  const currentCyclePayout = currentCycle && payouts.find(
-    (p) => p.cycle_start === currentCycle.cycle_start && p.cycle_end === currentCycle.cycle_end,
-  )
-  const currentCycleFullySettled = currentCyclePayout && Number(currentCyclePayout.total_amount) === Number(currentCycle.total_amount)
-  const currentCycleAdditional = currentCyclePayout && !currentCycleFullySettled
-    ? {
-      classes: currentCycle.total_classes - currentCyclePayout.total_classes,
-      amount: (Number(currentCycle.total_amount) - Number(currentCyclePayout.total_amount)).toFixed(2),
-    }
-    : null
+  // 1. An admin can settle just one trainer's current cycle early (see
+  //    TrainerViewSet.settle_current_cycle, used when archiving someone with unpaid
+  //    current-cycle earnings) without closing the cycle for anyone else, so a real
+  //    Payout can exist for a cycle that's still "open". Once that's happened, show
+  //    the real (possibly paid/cancelled) row instead of the misleading live "open" one.
+  //
+  //    But that settled Payout is a snapshot — current_cycle_summary() keeps
+  //    recomputing live off Attendance/PayoutAdjustment, so if the trainer teaches
+  //    (or gets a late request approved) again in this same still-open cycle after
+  //    settling, the live total moves past what the Payout recorded. Comparing
+  //    amounts (not just existence) catches that; `additional` then surfaces the
+  //    newly-accrued delta instead of silently swallowing it into the settled row's
+  //    stale figure. Mirrors current_cycle_fully_settled in
+  //    trainers/services.get_archive_blockers().
+  //
+  // 2. A cycle can be left 'open' if nobody closed it before the next one started —
+  //    TrainerViewSet.current_cycle now returns every open cycle, not just the one
+  //    matching today's date, specifically so a forgotten older cycle's real
+  //    earnings still show up here instead of silently disappearing once the
+  //    calendar rolls into the next one.
+  const openCycleRows = openCycles.map((oc) => {
+    const matchingPayout = payouts.find(
+      (p) => p.cycle_start === oc.cycle_start && p.cycle_end === oc.cycle_end,
+    )
+    const fullySettled = matchingPayout && Number(matchingPayout.total_amount) === Number(oc.total_amount)
+    const additional = matchingPayout && !fullySettled
+      ? {
+        classes: oc.total_classes - matchingPayout.total_classes,
+        amount: (Number(oc.total_amount) - Number(matchingPayout.total_amount)).toFixed(2),
+      }
+      : null
+    return { ...oc, matchingPayout, additional }
+  })
 
   return (
     <div>
@@ -600,39 +614,43 @@ export default function TrainerDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {currentCycle && !currentCyclePayout && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(currentCycle.cycle_start, currentCycle.cycle_end)}</td>
-                <td className="table-cell tabular-nums">
-                  {currentCycle.total_classes}
-                  {currentCycle.carried_forward_count > 0 && (
-                    <div className="text-xs text-warning">
-                      incl. ₹{currentCycle.carried_forward_amount} from {currentCycle.carried_forward_count} late-approved class{currentCycle.carried_forward_count === 1 ? '' : 'es'}
-                    </div>
-                  )}
-                </td>
-                <td className="table-cell tabular-nums">
-                  ₹{currentCycle.total_amount}
-                  {currentCycle.carried_forward_count > 0 && (
-                    <div className="text-xs text-warning">
-                      incl. ₹{currentCycle.carried_forward_amount} from {currentCycle.carried_forward_count} late-approved class{currentCycle.carried_forward_count === 1 ? '' : 'es'}
-                    </div>
-                  )}
-                </td>
-                <td className="table-cell"><Badge status="open" /></td>
-              </tr>
-            )}
-            {currentCycleAdditional && (
-              <tr className="table-row bg-warning-tint/50">
-                <td className="table-cell">{formatDateRange(currentCycle.cycle_start, currentCycle.cycle_end)}</td>
-                <td className="table-cell tabular-nums">+{currentCycleAdditional.classes}</td>
-                <td className="table-cell tabular-nums">
-                  +₹{currentCycleAdditional.amount}
-                  <div className="text-xs text-warning">earned after the payout below was settled</div>
-                </td>
-                <td className="table-cell"><Badge status="open" /></td>
-              </tr>
-            )}
+            {openCycleRows.map((oc) => (
+              <Fragment key={`${oc.cycle_start}-${oc.cycle_end}`}>
+                {!oc.matchingPayout && (
+                  <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                    <td className="table-cell tabular-nums">
+                      {oc.total_classes}
+                      {oc.carried_forward_count > 0 && (
+                        <div className="text-xs text-warning">
+                          incl. ₹{oc.carried_forward_amount} from {oc.carried_forward_count} late-approved class{oc.carried_forward_count === 1 ? '' : 'es'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="table-cell tabular-nums">
+                      ₹{oc.total_amount}
+                      {oc.carried_forward_count > 0 && (
+                        <div className="text-xs text-warning">
+                          incl. ₹{oc.carried_forward_amount} from {oc.carried_forward_count} late-approved class{oc.carried_forward_count === 1 ? '' : 'es'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="table-cell"><Badge status="open" /></td>
+                  </tr>
+                )}
+                {oc.additional && (
+                  <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
+                    <td className="table-cell tabular-nums">+{oc.additional.classes}</td>
+                    <td className="table-cell tabular-nums">
+                      +₹{oc.additional.amount}
+                      <div className="text-xs text-warning">earned after the payout below was settled</div>
+                    </td>
+                    <td className="table-cell"><Badge status="open" /></td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
             {payouts.map((p) => (
               <tr key={p.id} className="table-row">
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
@@ -646,7 +664,7 @@ export default function TrainerDetailPage() {
                 <td className="table-cell"><Badge status={p.paid_status} /></td>
               </tr>
             ))}
-            {payouts.length === 0 && !currentCycle && (
+            {payouts.length === 0 && openCycles.length === 0 && (
               <tr><td colSpan={4} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
             )}
           </tbody>
