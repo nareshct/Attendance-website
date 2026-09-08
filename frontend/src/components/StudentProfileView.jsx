@@ -552,10 +552,10 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                     <p className="text-xs text-text-secondary mb-2">
                       {sessionsByEnrollment[e.id].length} class{sessionsByEnrollment[e.id].length === 1 ? '' : 'es'} recorded
                     </p>
-                    <div className="rounded-lg border border-gray-100 overflow-hidden">
+                    <div className="rounded-lg border border-gray-100 overflow-auto max-h-[28rem]">
                       <table className="table">
                         <thead>
-                          <tr className="table-head-row">
+                          <tr className="table-head-row sticky top-0 z-10">
                             <th className="table-head-cell w-12">#</th>
                             <th className="table-head-cell">Date</th>
                             <th className="table-head-cell">Topic covered</th>
@@ -567,7 +567,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                             const num = sessionsByEnrollment[e.id].length - idx
                             const isSubstitute = s.marked_by_name && s.marked_by_name !== e.trainer_name
                             return (
-                              <tr key={s.id} className="table-row">
+                              <tr key={s.id} className="table-row bg-white">
                                 <td className="table-cell">
                                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-tint text-primary text-[11px] font-semibold tabular-nums">
                                     {num}

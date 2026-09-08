@@ -129,16 +129,21 @@ export default function StudentsPage() {
   }
 
   // Search is already applied server-side (see studentsPath above) — this only layers
-  // the status tab and dropdown filters on top of the already-matching results.
-  const filtered = students.filter((s) => {
-    const matchesStatus = s.status === statusTab
-    const matchesSource = !sourceFilter || s.source_type === sourceFilter
-    const matchesClient = sourceFilter !== 'B2B' || !clientFilter || String(s.client) === clientFilter
-    const matchesGrade = !gradeFilter || s.grade === gradeFilter
-    const matchesTrainer = !trainerFilter || (studentTrainerIds[s.id]?.has(Number(trainerFilter)) ?? false)
-    const matchesCourse = !courseFilter || (studentCourseIds[s.id]?.has(Number(courseFilter)) ?? false)
-    return matchesStatus && matchesSource && matchesClient && matchesGrade && matchesTrainer && matchesCourse
-  })
+  // the status tab and dropdown filters on top of the already-matching results, then
+  // sorts A-Z by name (the API itself orders by plain SQL `name`, which is byte-order —
+  // "Abi" before "abi" — rather than the locale-aware order this re-sort produces, to
+  // stay consistent with EnrollmentsPage.jsx/MyStudentsPage.jsx's client-side sort).
+  const filtered = students
+    .filter((s) => {
+      const matchesStatus = s.status === statusTab
+      const matchesSource = !sourceFilter || s.source_type === sourceFilter
+      const matchesClient = sourceFilter !== 'B2B' || !clientFilter || String(s.client) === clientFilter
+      const matchesGrade = !gradeFilter || s.grade === gradeFilter
+      const matchesTrainer = !trainerFilter || (studentTrainerIds[s.id]?.has(Number(trainerFilter)) ?? false)
+      const matchesCourse = !courseFilter || (studentCourseIds[s.id]?.has(Number(courseFilter)) ?? false)
+      return matchesStatus && matchesSource && matchesClient && matchesGrade && matchesTrainer && matchesCourse
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   async function handleSubmit(e) {
     e.preventDefault()

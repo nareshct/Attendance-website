@@ -790,9 +790,10 @@ export default function ClientDetailPage() {
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Payment history</h2>
-      <Card className="p-0 overflow-x-auto mb-6">
+      <Card className="p-0 mb-6">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
@@ -825,7 +826,7 @@ export default function ClientDetailPage() {
               </tr>
             ))}
             {invoices.map((inv, i) => (
-              <tr key={inv.id} className="table-row">
+              <tr key={inv.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{(currentCycle?.open_cycles?.length || 0) + i + 1}</td>
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{inv.total_classes}</td>
@@ -864,12 +865,14 @@ export default function ClientDetailPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Students</h2>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Student ID</th>
@@ -879,8 +882,8 @@ export default function ClientDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {students.map((s, i) => (
-              <tr key={s.id} className="table-row">
+            {[...students].sort((a, b) => a.name.localeCompare(b.name)).map((s, i) => (
+              <tr key={s.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell font-mono text-xs">{s.student_id}</td>
                 <td className="table-cell">
@@ -917,6 +920,7 @@ export default function ClientDetailPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <ConfirmDialog

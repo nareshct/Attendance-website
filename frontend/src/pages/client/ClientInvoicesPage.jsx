@@ -66,9 +66,10 @@ export default function ClientInvoicesPage() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
@@ -105,7 +106,7 @@ export default function ClientInvoicesPage() {
               </tr>
             ))}
             {invoices.map((inv, i) => (
-              <tr key={inv.id} className="table-row">
+              <tr key={inv.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{openCycles.length + i + 1}</td>
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{inv.total_classes}</td>
@@ -145,6 +146,7 @@ export default function ClientInvoicesPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   )

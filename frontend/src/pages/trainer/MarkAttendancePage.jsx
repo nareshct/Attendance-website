@@ -296,9 +296,10 @@ export default function MarkAttendancePage() {
 
       <h2 className="text-lg font-semibold text-navy mb-1">Recent attendance</h2>
       <p className="text-xs text-text-tertiary mb-3">Showing the current and last billing cycle only.</p>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
@@ -310,7 +311,7 @@ export default function MarkAttendancePage() {
           </thead>
           <tbody>
             {combinedHistory.map((h, i) => (
-              <tr key={h.id} className={`table-row align-top ${h.denied ? 'opacity-60' : ''}`}>
+              <tr key={h.id} className={`table-row bg-white align-top ${h.denied ? 'opacity-60' : ''}`}>
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(h.date)}</td>
                 <td className="table-cell">{h.student_name}</td>
@@ -349,6 +350,7 @@ export default function MarkAttendancePage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <ConfirmDialog

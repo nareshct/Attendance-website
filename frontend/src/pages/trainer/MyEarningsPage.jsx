@@ -312,9 +312,10 @@ export default function MyEarningsPage() {
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Payout history</h2>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
@@ -369,7 +370,7 @@ export default function MyEarningsPage() {
               </Fragment>
             ))}
             {payouts.map((p) => (
-              <tr key={p.id} className="table-row">
+              <tr key={p.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{p.total_classes}</td>
@@ -397,6 +398,7 @@ export default function MyEarningsPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {payouts.length > 0 && (

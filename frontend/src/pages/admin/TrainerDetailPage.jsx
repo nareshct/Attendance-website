@@ -587,9 +587,10 @@ export default function TrainerDetailPage() {
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Payout history</h2>
-      <Card className="p-0 overflow-x-auto mb-6">
+      <Card className="p-0 mb-6">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
@@ -640,7 +641,7 @@ export default function TrainerDetailPage() {
               </Fragment>
             ))}
             {payouts.map((p) => (
-              <tr key={p.id} className="table-row">
+              <tr key={p.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{p.total_classes}</td>
@@ -659,13 +660,15 @@ export default function TrainerDetailPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-1">Recent attendance</h2>
       <p className="text-xs text-text-tertiary mb-3">Showing the current and last billing cycle only.</p>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
@@ -677,7 +680,7 @@ export default function TrainerDetailPage() {
           </thead>
           <tbody>
             {visibleAttendance.map((a, i) => (
-              <tr key={a.id} className="table-row">
+              <tr key={a.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(a.date)}</td>
                 <td className="table-cell">{a.student_name}</td>
@@ -699,6 +702,7 @@ export default function TrainerDetailPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <ConfirmDialog

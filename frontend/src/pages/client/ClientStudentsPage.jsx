@@ -34,6 +34,7 @@ export default function ClientStudentsPage() {
   const filtered = students
     .filter((s) => s.status === statusTab)
     .filter((s) => !term || s.name.toLowerCase().includes(term) || s.student_id.toLowerCase().includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   return (
     <div>

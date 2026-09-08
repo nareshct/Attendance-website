@@ -587,8 +587,12 @@ export default function EnrollmentsPage() {
   const withdrawEnrollment = enrollments.find((en) => en.id === withdrawId)
 
   // Search is already applied server-side (see enrollmentsPath above) — this only
-  // layers the status tab on top of the already-matching results.
-  const filteredEnrollments = enrollments.filter((e) => e.status === tab)
+  // layers the status tab on top of the already-matching results, then sorts
+  // A-Z by student name (the API itself orders by -start_date, which reads as
+  // arbitrary here — see EnrollmentViewSet.get_queryset).
+  const filteredEnrollments = enrollments
+    .filter((e) => e.status === tab)
+    .sort((a, b) => a.student_name.localeCompare(b.student_name))
 
   return (
     <div>

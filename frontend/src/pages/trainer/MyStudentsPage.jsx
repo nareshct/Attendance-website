@@ -16,11 +16,13 @@ export default function MyStudentsPage() {
     api('/api/my-students/').then(setEnrollments).catch((err) => setError(err.message))
   }, [api])
 
-  const filtered = enrollments.filter((e) => {
-    if (e.status !== tab) return false
-    const q = search.toLowerCase()
-    return e.student_name.toLowerCase().includes(q) || e.course_name.toLowerCase().includes(q)
-  })
+  const filtered = enrollments
+    .filter((e) => {
+      if (e.status !== tab) return false
+      const q = search.toLowerCase()
+      return e.student_name.toLowerCase().includes(q) || e.course_name.toLowerCase().includes(q)
+    })
+    .sort((a, b) => a.student_name.localeCompare(b.student_name))
 
   return (
     <div>

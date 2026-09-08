@@ -173,7 +173,7 @@ export default function AdminDashboard() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         <StatCard label="Active students" value={stats ? stats.activeStudents : '…'} accentClass="text-navy" />
         <StatCard label="Active trainers" value={stats ? stats.activeTrainers : '…'} accentClass="text-brand-violet" />
         <StatCard label="Ongoing enrollments" value={stats ? stats.ongoingEnrollments : '…'} accentClass="text-success" />
@@ -190,9 +190,12 @@ export default function AdminDashboard() {
         />
       </div>
 
-      {alerts && (alerts.overdue_invoices.length > 0 || alerts.due_installments.length > 0 || alerts.pending_payouts.length > 0) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-          {alerts.overdue_invoices.length > 0 && (
+      {((alerts && (alerts.overdue_invoices.length > 0 || alerts.due_installments.length > 0 || alerts.pending_payouts.length > 0)) ||
+        (nearingCompletion && nearingCompletion.length > 0) ||
+        (demoFollowUps && demoFollowUps.length > 0) ||
+        (recentlyAdded && recentlyAdded.length > 0)) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {alerts && alerts.overdue_invoices.length > 0 && (
             <Card className="p-0">
               <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
                 <div className="flex items-center gap-2">
@@ -231,7 +234,7 @@ export default function AdminDashboard() {
             </Card>
           )}
 
-          {alerts.due_installments.length > 0 && (
+          {alerts && alerts.due_installments.length > 0 && (
             <Card className="p-0">
               <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
                 <div className="flex items-center gap-2">
@@ -270,7 +273,7 @@ export default function AdminDashboard() {
             </Card>
           )}
 
-          {alerts.pending_payouts.length > 0 && (
+          {alerts && alerts.pending_payouts.length > 0 && (
             <Card className="p-0">
               <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
                 <div className="flex items-center gap-2">
@@ -308,89 +311,89 @@ export default function AdminDashboard() {
               )}
             </Card>
           )}
+
+          {nearingCompletion && nearingCompletion.length > 0 && (
+            <Card className="p-0">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+                <h2 className="text-sm font-semibold text-navy">Nearing completion</h2>
+                <span className="text-xs font-medium text-navy bg-surface-sunken rounded-full px-2 py-0.5">
+                  {nearingCompletion.length}
+                </span>
+              </div>
+              <div className="max-h-72 overflow-y-auto">
+                {nearingCompletion.map((b) => (
+                  <Link
+                    key={b.id}
+                    to={b.linkTo}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-navy truncate">{b.title}</div>
+                      <div className="text-xs text-text-secondary">{b.subtitle}</div>
+                    </div>
+                    <div className="text-sm font-medium text-navy whitespace-nowrap tabular-nums">
+                      {b.remaining === 0 ? 'Last class logged' : `${b.remaining} class${b.remaining === 1 ? '' : 'es'} left`}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {demoFollowUps && demoFollowUps.length > 0 && (
+            <Card className="p-0">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+                <h2 className="text-sm font-semibold text-navy">Demo classes needing follow-up</h2>
+                <span className="text-xs font-medium text-warning bg-warning-tint rounded-full px-2 py-0.5">
+                  {demoFollowUps.length}
+                </span>
+              </div>
+              <div className="max-h-72 overflow-y-auto">
+                {demoFollowUps.map((d) => (
+                  <Link
+                    key={d.id}
+                    to="/admin/demo-classes"
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-navy truncate">{d.title}</div>
+                      <div className="text-xs text-text-secondary">{d.subtitle}</div>
+                    </div>
+                    <div className="text-sm font-medium text-warning whitespace-nowrap">
+                      {formatDate(d.date)} — never resolved
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {recentlyAdded && recentlyAdded.length > 0 && (
+            <Card className="p-0">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+                <h2 className="text-sm font-semibold text-navy">Recently added</h2>
+                <span className="text-xs font-medium text-navy bg-surface-sunken rounded-full px-2 py-0.5">
+                  {recentlyAdded.length}
+                </span>
+              </div>
+              <div className="max-h-72 overflow-y-auto">
+                {recentlyAdded.map((r) => (
+                  <Link
+                    key={r.id}
+                    to={r.linkTo}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-navy truncate">{r.title}</div>
+                      <div className="text-xs text-text-secondary">{r.subtitle}</div>
+                    </div>
+                    <div className="text-sm text-text-secondary whitespace-nowrap tabular-nums">{formatDate(r.date)}</div>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
-      )}
-
-      {nearingCompletion && nearingCompletion.length > 0 && (
-        <Card className="p-0 mb-8">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-            <h2 className="text-sm font-semibold text-navy">Nearing completion</h2>
-            <span className="text-xs font-medium text-navy bg-surface-sunken rounded-full px-2 py-0.5">
-              {nearingCompletion.length}
-            </span>
-          </div>
-          <div className="max-h-72 overflow-y-auto">
-            {nearingCompletion.map((b) => (
-              <Link
-                key={b.id}
-                to={b.linkTo}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-navy truncate">{b.title}</div>
-                  <div className="text-xs text-text-secondary">{b.subtitle}</div>
-                </div>
-                <div className="text-sm font-medium text-navy whitespace-nowrap tabular-nums">
-                  {b.remaining === 0 ? 'Last class logged' : `${b.remaining} class${b.remaining === 1 ? '' : 'es'} left`}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {demoFollowUps && demoFollowUps.length > 0 && (
-        <Card className="p-0 mb-8">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-            <h2 className="text-sm font-semibold text-navy">Demo classes needing follow-up</h2>
-            <span className="text-xs font-medium text-warning bg-warning-tint rounded-full px-2 py-0.5">
-              {demoFollowUps.length}
-            </span>
-          </div>
-          <div className="max-h-72 overflow-y-auto">
-            {demoFollowUps.map((d) => (
-              <Link
-                key={d.id}
-                to="/admin/demo-classes"
-                className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-navy truncate">{d.title}</div>
-                  <div className="text-xs text-text-secondary">{d.subtitle}</div>
-                </div>
-                <div className="text-sm font-medium text-warning whitespace-nowrap">
-                  {formatDate(d.date)} — never resolved
-                </div>
-              </Link>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {recentlyAdded && recentlyAdded.length > 0 && (
-        <Card className="p-0 mb-8">
-          <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-            <h2 className="text-sm font-semibold text-navy">Recently added</h2>
-            <span className="text-xs font-medium text-navy bg-surface-sunken rounded-full px-2 py-0.5">
-              {recentlyAdded.length}
-            </span>
-          </div>
-          <div className="max-h-72 overflow-y-auto">
-            {recentlyAdded.map((r) => (
-              <Link
-                key={r.id}
-                to={r.linkTo}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-navy truncate">{r.title}</div>
-                  <div className="text-xs text-text-secondary">{r.subtitle}</div>
-                </div>
-                <div className="text-sm text-text-secondary whitespace-nowrap tabular-nums">{formatDate(r.date)}</div>
-              </Link>
-            ))}
-          </div>
-        </Card>
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Revenue by cycle</h2>

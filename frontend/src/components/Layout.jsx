@@ -21,7 +21,7 @@ export default function Layout({ title, navItems, accentClass }) {
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="p-5 text-base font-semibold border-b border-white/10 truncate">
+        <div className="p-5 text-base font-semibold border-b border-white/10 truncate shrink-0">
           {auth.role === 'trainer' || auth.role === 'client' ? `Hello, ${auth.name || auth.username}` : title}
         </div>
         <nav className="flex-1 p-3 space-y-0.5">

@@ -176,7 +176,7 @@ export default function TrainerDashboard() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         <StatCard label="Ongoing enrollments" value={stats ? stats.ongoing : '…'} accentClass="text-brand-violet" />
         <Card>
           <div className="text-sm text-gray-500">Current payout</div>
@@ -195,21 +195,6 @@ export default function TrainerDashboard() {
           value={stats ? stats.classesLeftThisWeek : '…'}
           accentClass="text-brand-violet"
         />
-        <StatCard
-          label="Late requests approved"
-          value={stats ? stats.approvedRequests : '…'}
-          accentClass="text-brand-blue"
-        />
-        {stats && stats.pendingRequests > 0 && (
-          <Link to="/trainer/mark-attendance" className="block hover:opacity-80 transition-opacity">
-            <StatCard label="Pending approval" value={stats.pendingRequests} accentClass="text-brand-amber" />
-          </Link>
-        )}
-        <StatCard
-          label="Batches completed"
-          value={stats ? stats.batchesCompleted : '…'}
-          accentClass="text-brand-green"
-        />
         {stats && stats.hasDemoClasses && (
           <StatCard
             label="Demo → enrollment rate"
@@ -217,10 +202,27 @@ export default function TrainerDashboard() {
             accentClass="text-brand-violet"
           />
         )}
+        <StatCard
+          label="Late requests approved"
+          value={stats ? stats.approvedRequests : '…'}
+          accentClass="text-brand-blue"
+        />
+        <StatCard
+          label="Batches completed"
+          value={stats ? stats.batchesCompleted : '…'}
+          accentClass="text-brand-green"
+        />
       </div>
 
-      {(substituteCoverage.length > 0 || quietStudents.length > 0) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+      {((stats && stats.pendingRequests > 0) ||
+        substituteCoverage.length > 0 || quietStudents.length > 0) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+          {stats && stats.pendingRequests > 0 && (
+            <Link to="/trainer/mark-attendance" className="block hover:opacity-80 transition-opacity">
+              <StatCard label="Pending approval" value={stats.pendingRequests} accentClass="text-brand-amber" />
+            </Link>
+          )}
+
           {substituteCoverage.length > 0 && (
             <Card className="p-0">
               <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
@@ -276,6 +278,11 @@ export default function TrainerDashboard() {
         </div>
       )}
 
+      <h2 className="text-lg font-semibold text-navy mb-3">Weekly class schedule</h2>
+      <Card className="p-0 overflow-x-auto mb-8">
+        <WeeklyScheduleGrid enrollments={enrollments} demoClasses={upcomingDemoClasses} />
+      </Card>
+
       {earningsHistory.length > 1 && (
         <>
           <h2 className="text-lg font-semibold text-navy mb-3">Payout trend</h2>
@@ -290,11 +297,6 @@ export default function TrainerDashboard() {
           </Card>
         </>
       )}
-
-      <h2 className="text-lg font-semibold text-navy mb-3">Weekly class schedule</h2>
-      <Card className="p-0 overflow-x-auto mb-8">
-        <WeeklyScheduleGrid enrollments={enrollments} demoClasses={upcomingDemoClasses} />
-      </Card>
 
       {upcomingDemoClasses.length > 0 && (
         <>
@@ -358,9 +360,10 @@ export default function TrainerDashboard() {
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Rest of this week</h2>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Day</th>
@@ -372,7 +375,7 @@ export default function TrainerDashboard() {
           </thead>
           <tbody>
             {restOfWeek.map((s, i) => (
-              <tr key={`${s.id}-${s.dayCode}`} className="table-row">
+              <tr key={`${s.id}-${s.dayCode}`} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell font-medium">{DAY_OPTIONS.find((o) => o.code === s.dayCode)?.label}</td>
                 <td className="table-cell">{formatTime(s.class_time)}</td>
@@ -386,6 +389,7 @@ export default function TrainerDashboard() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   )
