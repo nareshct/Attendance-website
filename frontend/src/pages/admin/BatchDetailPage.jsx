@@ -925,6 +925,7 @@ export default function BatchDetailPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
               <th className="table-head-cell">Conducted by</th>
               <th className="table-head-cell">Topic</th>
@@ -933,8 +934,9 @@ export default function BatchDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {sessions.map((s) => (
+            {sessions.map((s, i) => (
               <tr key={s.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(s.date)}</td>
                 <td className="table-cell">{s.conducted_by_name}</td>
                 <td className="table-cell text-text-secondary">{s.topic_covered || '—'}</td>
@@ -961,7 +963,7 @@ export default function BatchDetailPage() {
               </tr>
             ))}
             {sessions.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No sessions logged yet.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No sessions logged yet.</td></tr>
             )}
           </tbody>
         </table>

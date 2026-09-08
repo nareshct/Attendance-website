@@ -49,6 +49,7 @@ export default function TrainerDetailPage() {
   const [openCycles, setOpenCycles] = useState([])
   const [courses, setCourses] = useState([])
   const [enrollments, setEnrollments] = useState([])
+  const [demoClasses, setDemoClasses] = useState([])
   const [attendance, setAttendance] = useState([])
   const [attendanceRequests, setAttendanceRequests] = useState([])
   const [error, setError] = useState('')
@@ -97,6 +98,7 @@ export default function TrainerDetailPage() {
     api(`/api/payouts/?trainer=${id}`).then(setPayouts).catch((err) => setError(err.message))
     api('/api/courses/').then(setCourses).catch(() => {})
     api(`/api/enrollments/?trainer=${id}`).then(setEnrollments).catch((err) => setError(err.message))
+    api(`/api/demo-classes/?trainer=${id}`).then(setDemoClasses).catch(() => {})
     api(`/api/attendance-requests/?trainer=${id}`).then(setAttendanceRequests).catch((err) => setError(err.message))
     loadCurrentCycle().catch((err) => setError(err.message))
     loadAttendance().catch((err) => setError(err.message))
@@ -283,6 +285,12 @@ export default function TrainerDetailPage() {
     .filter((p) => p.paid_status === 'pending')
     .reduce((sum, p) => sum + Number(p.total_amount), 0)
 
+  // Still-scheduled (undecided) demos don't count either way — only demos that
+  // have actually reached an outcome factor into this trainer's rate.
+  const demoEnrolledCount = demoClasses.filter((d) => d.status === 'enrolled').length
+  const demoDecidedCount = demoEnrolledCount + demoClasses.filter((d) => d.status === 'declined').length
+  const demoConversionRate = demoDecidedCount > 0 ? Math.round((demoEnrolledCount / demoDecidedCount) * 100) : null
+
   // Normally there's only ever one open cycle (today's) and it only ever appears as
   // either the live "still open" row or a real Payout row, never both — Payout rows
   // only exist for cycles that have formally closed. But two things can break that
@@ -379,6 +387,10 @@ export default function TrainerDetailPage() {
           <div>
             <dt className="text-text-secondary">Payout pending</dt>
             <dd>₹{pendingPayoutTotal}</dd>
+          </div>
+          <div>
+            <dt className="text-text-secondary">Demo → enrollment rate</dt>
+            <dd>{demoConversionRate != null ? `${demoConversionRate}%` : '—'}</dd>
           </div>
         </dl>
 
@@ -562,7 +574,7 @@ export default function TrainerDetailPage() {
 
       <h2 className="text-lg font-semibold text-navy mb-3">Weekly class schedule</h2>
       <Card className="p-0 overflow-x-auto mb-6">
-        <WeeklyScheduleGrid enrollments={enrollments} />
+        <WeeklyScheduleGrid enrollments={enrollments} demoClasses={demoClasses} />
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Payout history</h2>
@@ -570,6 +582,7 @@ export default function TrainerDetailPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
               <th className="table-head-cell">Classes</th>
               <th className="table-head-cell">Amount</th>
@@ -577,10 +590,12 @@ export default function TrainerDetailPage() {
             </tr>
           </thead>
           <tbody>
+            {(() => { let payoutRowNum = 0; return (<>
             {openCycleRows.map((oc) => (
               <Fragment key={`${oc.cycle_start}-${oc.cycle_end}`}>
                 {!oc.matchingPayout && (
                   <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                     <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                     <td className="table-cell tabular-nums">
                       {oc.total_classes}
@@ -603,6 +618,7 @@ export default function TrainerDetailPage() {
                 )}
                 {oc.additional && (
                   <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                     <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                     <td className="table-cell tabular-nums">+{oc.additional.classes}</td>
                     <td className="table-cell tabular-nums">
@@ -616,6 +632,7 @@ export default function TrainerDetailPage() {
             ))}
             {payouts.map((p) => (
               <tr key={p.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{p.total_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -627,8 +644,9 @@ export default function TrainerDetailPage() {
                 <td className="table-cell"><Badge status={p.paid_status} /></td>
               </tr>
             ))}
+            </>) })()}
             {payouts.length === 0 && openCycles.length === 0 && (
-              <tr><td colSpan={4} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
+              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -640,6 +658,7 @@ export default function TrainerDetailPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
               <th className="table-head-cell">Student</th>
               <th className="table-head-cell">Course</th>
@@ -648,8 +667,9 @@ export default function TrainerDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {visibleAttendance.map((a) => (
+            {visibleAttendance.map((a, i) => (
               <tr key={a.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(a.date)}</td>
                 <td className="table-cell">{a.student_name}</td>
                 <td className="table-cell">{a.course_name}</td>
@@ -666,7 +686,7 @@ export default function TrainerDetailPage() {
               </tr>
             ))}
             {visibleAttendance.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No attendance in the current or last billing cycle.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No attendance in the current or last billing cycle.</td></tr>
             )}
           </tbody>
         </table>

@@ -18,6 +18,7 @@ import ClientsPage from './pages/admin/ClientsPage'
 import ClientDetailPage from './pages/admin/ClientDetailPage'
 import CoursesPage from './pages/admin/CoursesPage'
 import CourseMaterialsPage from './pages/admin/CourseMaterialsPage'
+import DemoClassesPage from './pages/admin/DemoClassesPage'
 import EnrollmentsPage from './pages/admin/EnrollmentsPage'
 import BatchesPage from './pages/admin/BatchesPage'
 import BatchDetailPage from './pages/admin/BatchDetailPage'
@@ -27,6 +28,7 @@ import ReportsPage from './pages/admin/ReportsPage'
 import ActivityLogPage from './pages/admin/ActivityLogPage'
 import TrainerDashboard from './pages/trainer/TrainerDashboard'
 import MyStudentsPage from './pages/trainer/MyStudentsPage'
+import TrainerDemoClassesPage from './pages/trainer/DemoClassesPage'
 import MarkAttendancePage from './pages/trainer/MarkAttendancePage'
 import MyEarningsPage from './pages/trainer/MyEarningsPage'
 import TrainerCourseMaterialsPage from './pages/trainer/CourseMaterialsPage'
@@ -46,6 +48,7 @@ const ADMIN_NAV = [
   { to: '/admin/clients', label: 'Clients' },
   { to: '/admin/courses', label: 'Courses' },
   { to: '/admin/course-materials', label: 'Course Materials' },
+  { to: '/admin/demo-classes', label: 'Demo Classes' },
   { to: '/admin/enrollments', label: 'Enrollments' },
   { to: '/admin/batches', label: 'Batches' },
   { to: '/admin/attendance-requests', label: 'Attendance Requests' },
@@ -57,6 +60,7 @@ const ADMIN_NAV = [
 const TRAINER_NAV = [
   { to: '/trainer', label: 'Dashboard', end: true },
   { to: '/trainer/my-students', label: 'My Students' },
+  { to: '/trainer/demo-classes', label: 'Demo Classes' },
   { to: '/trainer/mark-attendance', label: 'Mark Attendance' },
   { to: '/trainer/my-batches', label: 'My Batches' },
   { to: '/trainer/my-earnings', label: 'My Earnings' },
@@ -74,6 +78,7 @@ const CLIENT_NAV = [
 function TrainerShell() {
   const api = useApi()
   const [hasBatches, setHasBatches] = useState(true)
+  const [hasDemoClasses, setHasDemoClasses] = useState(true)
 
   useEffect(() => {
     let cancelled = false
@@ -87,7 +92,23 @@ function TrainerShell() {
     }
   }, [api])
 
-  const navItems = hasBatches ? TRAINER_NAV : TRAINER_NAV.filter((item) => item.to !== '/trainer/my-batches')
+  useEffect(() => {
+    let cancelled = false
+    api('/api/demo-classes/')
+      .then((demoClasses) => {
+        if (!cancelled) setHasDemoClasses(demoClasses.length > 0)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [api])
+
+  const navItems = TRAINER_NAV.filter((item) => {
+    if (item.to === '/trainer/my-batches') return hasBatches
+    if (item.to === '/trainer/demo-classes') return hasDemoClasses
+    return true
+  })
 
   return <Layout title="Trainer" navItems={navItems} accentClass="bg-brand-violet" />
 }
@@ -118,6 +139,7 @@ export default function App() {
             <Route path="clients/:id" element={<ClientDetailPage />} />
             <Route path="courses" element={<CoursesPage />} />
             <Route path="course-materials" element={<CourseMaterialsPage />} />
+            <Route path="demo-classes" element={<DemoClassesPage />} />
             <Route path="enrollments" element={<EnrollmentsPage />} />
             <Route path="batches" element={<BatchesPage />} />
             <Route path="batches/:id" element={<BatchDetailPage />} />
@@ -139,6 +161,7 @@ export default function App() {
             <Route index element={<TrainerDashboard />} />
             <Route path="my-students" element={<MyStudentsPage />} />
             <Route path="students/:id" element={<TrainerStudentProfilePage />} />
+            <Route path="demo-classes" element={<TrainerDemoClassesPage />} />
             <Route path="mark-attendance" element={<MarkAttendancePage />} />
             <Route path="my-batches" element={<TrainerBatchesPage />} />
             <Route path="my-earnings" element={<MyEarningsPage />} />

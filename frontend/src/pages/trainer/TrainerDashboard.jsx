@@ -28,6 +28,7 @@ export default function TrainerDashboard() {
   const [todaysClasses, setTodaysClasses] = useState([])
   const [restOfWeek, setRestOfWeek] = useState([])
   const [enrollments, setEnrollments] = useState([])
+  const [upcomingDemoClasses, setUpcomingDemoClasses] = useState([])
   const [earningsHistory, setEarningsHistory] = useState([])
   const [substituteCoverage, setSubstituteCoverage] = useState([])
   const [quietStudents, setQuietStudents] = useState([])
@@ -37,7 +38,7 @@ export default function TrainerDashboard() {
     let cancelled = false
     async function load() {
       try {
-        const [students, earnings, current, todaysMarked, attendanceRequests] = await Promise.all([
+        const [students, earnings, current, todaysMarked, attendanceRequests, demoClasses] = await Promise.all([
           api('/api/my-students/'),
           api('/api/my-earnings/'),
           api('/api/my-earnings/current/'),
@@ -45,10 +46,22 @@ export default function TrainerDashboard() {
           // trainer has ever marked (see last_class_date below for why that broke).
           api(`/api/attendance/?date=${today()}`),
           api('/api/attendance-requests/'),
+          api('/api/demo-classes/'),
         ])
         if (cancelled) return
 
         setEnrollments(students)
+
+        // A demo class is a one-time dated slot, not a recurring weekly class — it
+        // doesn't belong in WeeklyScheduleGrid (that's keyed by day-of-week for
+        // ongoing enrollments). Just the still-upcoming, undecided ones — a
+        // declined/enrolled one, or a past date, is no longer "upcoming."
+        const todayStr = today()
+        setUpcomingDemoClasses(
+          demoClasses
+            .filter((d) => d.status === 'scheduled' && d.date >= todayStr)
+            .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '')),
+        )
         const ongoing = students.filter((s) => s.status === 'ongoing')
 
         setSubstituteCoverage(
@@ -115,6 +128,12 @@ export default function TrainerDashboard() {
         const lastCycle = realizedEarnings.find(
           (p) => p.cycle_start !== current.cycle_start || p.cycle_end !== current.cycle_end,
         )
+
+        // Still-scheduled (undecided) demos don't count either way — only demos
+        // that have actually reached an outcome factor into this rate.
+        const demoEnrolledCount = demoClasses.filter((d) => d.status === 'enrolled').length
+        const demoDecidedCount = demoEnrolledCount + demoClasses.filter((d) => d.status === 'declined').length
+
         setStats({
           // The stat tile counts paused as still "active" (matches the admin dashboard
           // and trainer active_student_count), but `ongoing` above stays ongoing-only —
@@ -127,6 +146,8 @@ export default function TrainerDashboard() {
           approvedRequests: attendanceRequests.filter((r) => r.status === 'approved').length,
           classesLeftThisWeek,
           batchesCompleted: students.filter((s) => s.status === 'completed').length,
+          hasDemoClasses: demoClasses.length > 0,
+          demoConversionRate: demoDecidedCount > 0 ? Math.round((demoEnrolledCount / demoDecidedCount) * 100) : null,
         })
       } catch (err) {
         if (!cancelled) setError(err.message)
@@ -189,6 +210,13 @@ export default function TrainerDashboard() {
           value={stats ? stats.batchesCompleted : '…'}
           accentClass="text-brand-green"
         />
+        {stats && stats.hasDemoClasses && (
+          <StatCard
+            label="Demo → enrollment rate"
+            value={stats.demoConversionRate != null ? `${stats.demoConversionRate}%` : '—'}
+            accentClass="text-brand-violet"
+          />
+        )}
       </div>
 
       {(substituteCoverage.length > 0 || quietStudents.length > 0) && (
@@ -265,14 +293,45 @@ export default function TrainerDashboard() {
 
       <h2 className="text-lg font-semibold text-navy mb-3">Weekly class schedule</h2>
       <Card className="p-0 overflow-x-auto mb-8">
-        <WeeklyScheduleGrid enrollments={enrollments} />
+        <WeeklyScheduleGrid enrollments={enrollments} demoClasses={upcomingDemoClasses} />
       </Card>
+
+      {upcomingDemoClasses.length > 0 && (
+        <>
+          <h2 className="text-lg font-semibold text-navy mb-3">Upcoming demo classes</h2>
+          <Card className="p-0 overflow-x-auto mb-8">
+            <table className="table">
+              <thead className="table-head-row">
+                <tr>
+                  <th className="table-head-cell">#</th>
+                  <th className="table-head-cell">Date</th>
+                  <th className="table-head-cell">Time</th>
+                  <th className="table-head-cell">Student</th>
+                  <th className="table-head-cell">Course</th>
+                </tr>
+              </thead>
+              <tbody>
+                {upcomingDemoClasses.map((d, i) => (
+                  <tr key={d.id} className="table-row">
+                    <td className="table-cell text-text-tertiary">{i + 1}</td>
+                    <td className="table-cell font-medium">{formatDate(d.date)}</td>
+                    <td className="table-cell">{formatTime(d.time)}</td>
+                    <td className="table-cell">{d.student_name}</td>
+                    <td className="table-cell">{d.course_name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </>
+      )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Today's Classes</h2>
       <Card className="p-0 overflow-x-auto mb-8">
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Time</th>
               <th className="table-head-cell">Student</th>
               <th className="table-head-cell">Course</th>
@@ -281,8 +340,9 @@ export default function TrainerDashboard() {
             </tr>
           </thead>
           <tbody>
-            {todaysClasses.map((s) => (
+            {todaysClasses.map((s, i) => (
               <tr key={s.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell font-medium">{formatTime(s.class_time)}</td>
                 <td className="table-cell">{s.student_name}</td>
                 <td className="table-cell">{s.course_name}</td>
@@ -291,7 +351,7 @@ export default function TrainerDashboard() {
               </tr>
             ))}
             {todaysClasses.length === 0 && (
-              <tr><td colSpan={5} className="table-cell text-center text-gray-400">No classes scheduled for today.</td></tr>
+              <tr><td colSpan={6} className="table-cell text-center text-gray-400">No classes scheduled for today.</td></tr>
             )}
           </tbody>
         </table>
@@ -302,6 +362,7 @@ export default function TrainerDashboard() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Day</th>
               <th className="table-head-cell">Time</th>
               <th className="table-head-cell">Student</th>
@@ -310,8 +371,9 @@ export default function TrainerDashboard() {
             </tr>
           </thead>
           <tbody>
-            {restOfWeek.map((s) => (
+            {restOfWeek.map((s, i) => (
               <tr key={`${s.id}-${s.dayCode}`} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell font-medium">{DAY_OPTIONS.find((o) => o.code === s.dayCode)?.label}</td>
                 <td className="table-cell">{formatTime(s.class_time)}</td>
                 <td className="table-cell">{s.student_name}</td>
@@ -320,7 +382,7 @@ export default function TrainerDashboard() {
               </tr>
             ))}
             {restOfWeek.length === 0 && (
-              <tr><td colSpan={5} className="table-cell text-center text-gray-400">No more classes scheduled this week.</td></tr>
+              <tr><td colSpan={6} className="table-cell text-center text-gray-400">No more classes scheduled this week.</td></tr>
             )}
           </tbody>
         </table>

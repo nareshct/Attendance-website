@@ -262,6 +262,20 @@ class ScheduleConflictOnCreateAndEditTests(APITestCase):
         response = self._create(other_student, '10:00', 'TUE')
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_create_with_overlapping_but_different_time_is_rejected(self):
+        # Every class runs a full hour (CLASS_DURATION_MINUTES), so 10:00 and
+        # 10:30 genuinely overlap even though neither start time matches the other.
+        other_student = Student.objects.create(name='New Kid 4', grade='5', source_type='B2C')
+        response = self._create(other_student, '10:30', 'MON')
+        self.assertEqual(response.status_code, 400)
+
+    def test_create_exactly_one_class_length_later_is_allowed(self):
+        # Back-to-back classes (10:00-11:00, then 11:00-12:00) don't overlap —
+        # the window is a strict less-than, not less-than-or-equal.
+        other_student = Student.objects.create(name='New Kid 5', grade='5', source_type='B2C')
+        response = self._create(other_student, '11:00', 'MON')
+        self.assertEqual(response.status_code, 201, response.data)
+
     def test_editing_schedule_into_a_clash_is_rejected(self):
         other_student = Student.objects.create(name='New Kid 3', grade='5', source_type='B2C')
         other = Enrollment.objects.create(
@@ -1307,26 +1321,17 @@ class WithdrawFromPausedTests(APITestCase):
         self.assertEqual(self.enrollment.status, 'withdrawn')
 
 
-class TrialEnrollmentSerializerTests(TestCase):
-    """A trial enrollment's only functional difference: a B2C trial skips
-    the payment-plan requirement entirely. See EnrollmentSerializer.validate()."""
+class RegularEnrollmentPaymentTests(TestCase):
+    """Every B2C enrollment requires a payment plan now that the demo-class
+    payment-plan exemption has moved to the standalone DemoClass app (see
+    demo_classes.views.DemoClassViewSet.enroll, which still goes through this
+    same serializer once the parent decides to enroll)."""
 
     def setUp(self):
-        self.trainer = _make_trainer(username='trainer_trial')
-        self.course = Course.objects.create(name='Trial Course', total_classes=24, rate_per_class=Decimal('1000'))
+        self.trainer = _make_trainer(username='trainer_regular_payment')
+        self.course = Course.objects.create(name='Regular Course', total_classes=24, rate_per_class=Decimal('1000'))
 
-    def test_b2c_trial_does_not_require_payment_type(self):
-        student = Student.objects.create(name='Trial Kid', grade='5', source_type='B2C')
-        serializer = EnrollmentSerializer(data={
-            'student': student.id, 'course': self.course.id, 'trainer': self.trainer.id,
-            'class_time': '10:00', 'class_days': 'MON', 'enrollment_type': 'trial',
-        })
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        enrollment = serializer.save()
-        self.assertEqual(enrollment.enrollment_type, 'trial')
-        self.assertFalse(hasattr(enrollment, 'payment_plan'))
-
-    def test_b2c_regular_still_requires_payment_type(self):
+    def test_b2c_requires_payment_type(self):
         student = Student.objects.create(name='Regular Kid', grade='5', source_type='B2C')
         serializer = EnrollmentSerializer(data={
             'student': student.id, 'course': self.course.id, 'trainer': self.trainer.id,
@@ -1335,63 +1340,26 @@ class TrialEnrollmentSerializerTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('non_field_errors', serializer.errors)
 
-    def test_enrollment_type_cannot_be_changed_via_plain_patch(self):
-        enrollment = _make_enrollment(self.trainer)
-        serializer = EnrollmentSerializer(instance=enrollment, data={'enrollment_type': 'trial'}, partial=True)
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("can't be changed directly", str(serializer.errors))
 
+class DemoSourceDateSerializerTests(TestCase):
+    """An enrollment created via DemoClassViewSet.enroll() links back to the demo
+    class that produced it (demo_classes.models.DemoClass.enrollment) — see
+    EnrollmentSerializer.get_demo_source_date()."""
 
-class ConvertToRegularActionTests(APITestCase):
-    def setUp(self):
-        self.admin = get_user_model().objects.create_user(username='admin_convert', password='x', is_staff=True)
-        self.trainer = _make_trainer(username='trainer_convert')
-        self.factory = APIRequestFactory()
+    def test_enrollment_from_a_demo_class_reports_its_source_date(self):
+        from demo_classes.models import DemoClass
 
-    def _make_trial(self, source_type='B2C'):
-        course = Course.objects.create(name='Convert Course', total_classes=24, rate_per_class=Decimal('1000'))
-        student = Student.objects.create(name='Convert Kid', grade='5', source_type=source_type)
-        return Enrollment.objects.create(
-            student=student, course=course, trainer=self.trainer, enrollment_type='trial',
-            start_date=datetime.date(2026, 1, 1), class_time='11:00', class_days='TUE',
+        trainer = _make_trainer(username='trainer_demo_source')
+        enrollment = _make_enrollment(trainer)
+        DemoClass.objects.create(
+            student=enrollment.student, course=enrollment.course, trainer=trainer,
+            date=datetime.date(2026, 8, 1), time='09:00', status='enrolled', enrollment=enrollment,
         )
+        data = EnrollmentSerializer(enrollment).data
+        self.assertEqual(data['demo_source_date'], datetime.date(2026, 8, 1))
 
-    def _convert(self, enrollment, **body):
-        request = self.factory.post(f'/api/enrollments/{enrollment.id}/convert_to_regular/', body, format='json')
-        force_authenticate(request, user=self.admin)
-        return EnrollmentViewSet.as_view({'post': 'convert_to_regular'})(request, pk=enrollment.id)
-
-    def test_b2c_trial_conversion_creates_a_payment_plan(self):
-        enrollment = self._make_trial('B2C')
-        response = self._convert(enrollment, classes_total=24, payment_type='two_installments', discount_percent='0')
-        self.assertEqual(response.status_code, 200, response.data)
-
-        enrollment.refresh_from_db()
-        self.assertEqual(enrollment.enrollment_type, 'regular')
-        self.assertTrue(hasattr(enrollment, 'payment_plan'))
-        self.assertEqual(enrollment.payment_plan.total_amount, Decimal('24000.00'))
-
-    def test_b2b_trial_conversion_needs_no_payment_type(self):
-        enrollment = self._make_trial('B2B')
-        response = self._convert(enrollment, classes_total=24)
-        self.assertEqual(response.status_code, 200, response.data)
-        enrollment.refresh_from_db()
-        self.assertEqual(enrollment.enrollment_type, 'regular')
-        self.assertFalse(hasattr(enrollment, 'payment_plan'))
-
-    def test_b2c_conversion_without_payment_type_is_rejected(self):
-        enrollment = self._make_trial('B2C')
-        response = self._convert(enrollment, classes_total=24)
-        self.assertEqual(response.status_code, 400)
-
-    def test_cannot_convert_a_non_trial_enrollment(self):
-        enrollment = _make_enrollment(self.trainer)
-        response = self._convert(enrollment, classes_total=24, payment_type='two_installments')
-        self.assertEqual(response.status_code, 400)
-
-    def test_classes_total_below_completed_is_rejected(self):
-        enrollment = self._make_trial('B2C')
-        enrollment.classes_completed = 5
-        enrollment.save(update_fields=['classes_completed'])
-        response = self._convert(enrollment, classes_total=2, payment_type='two_installments')
-        self.assertEqual(response.status_code, 400)
+    def test_regular_enrollment_has_no_demo_source_date(self):
+        trainer = _make_trainer(username='trainer_no_demo_source')
+        enrollment = _make_enrollment(trainer)
+        data = EnrollmentSerializer(enrollment).data
+        self.assertIsNone(data['demo_source_date'])

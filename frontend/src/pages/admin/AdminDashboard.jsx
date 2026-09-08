@@ -43,6 +43,7 @@ export default function AdminDashboard() {
   const [showAllPending, setShowAllPending] = useState(false)
   const [nearingCompletion, setNearingCompletion] = useState(null)
   const [recentlyAdded, setRecentlyAdded] = useState(null)
+  const [demoFollowUps, setDemoFollowUps] = useState(null)
 
   const historyTotals = (cycleHistory || []).reduce(
     (acc, c) => ({
@@ -60,22 +61,45 @@ export default function AdminDashboard() {
     let cancelled = false
     async function load() {
       try {
-        const [students, trainers, enrollments, history, alertData, batches] = await Promise.all([
+        const [students, trainers, enrollments, history, alertData, batches, demoClasses] = await Promise.all([
           fetchAllPages(api, '/api/students/'),
           fetchAllPages(api, '/api/trainers/'),
           fetchAllPages(api, '/api/enrollments/'),
           api('/api/cycle-revenue/history/'),
           api('/api/alerts/'),
           fetchAllPages(api, '/api/batches/'),
+          fetchAllPages(api, '/api/demo-classes/'),
         ])
         if (cancelled) return
         const currentCycle = history.find((c) => c.status === 'open')
+        // Still-scheduled (undecided) demo classes don't count either way — the rate
+        // only reflects demos that have actually reached an outcome so far.
+        const demoEnrolled = demoClasses.filter((d) => d.status === 'enrolled').length
+        const demoDecided = demoEnrolled + demoClasses.filter((d) => d.status === 'declined').length
+
+        // A demo class whose date has already passed but was never enrolled or
+        // declined just silently drops off the weekly schedule/upcoming lists —
+        // nothing else flags that it still needs a decision, so surface it here.
+        const todayStr = new Date().toISOString().slice(0, 10)
+        setDemoFollowUps(
+          demoClasses
+            .filter((d) => d.status === 'scheduled' && d.date < todayStr)
+            .map((d) => ({
+              id: `demo-${d.id}`,
+              title: d.student_name,
+              subtitle: `${d.course_name} · ${d.trainer_name}`,
+              date: d.date,
+            }))
+            .sort((a, b) => a.date.localeCompare(b.date)),
+        )
+
         setStats({
           activeStudents: students.filter((s) => s.status === 'active').length,
           activeTrainers: trainers.filter((t) => t.status === 'active').length,
           ongoingEnrollments: enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused').length,
           ongoingBatches: batches.filter((b) => b.status === 'ongoing').length,
           currentCycleProfit: currentCycle ? currentCycle.total_profit : null,
+          demoConversionRate: demoDecided > 0 ? Math.round((demoEnrolled / demoDecided) * 100) : null,
         })
         setCycleHistory(history)
         setAlerts(alertData)
@@ -158,6 +182,11 @@ export default function AdminDashboard() {
           label="Current cycle profit"
           value={stats && stats.currentCycleProfit != null ? `₹${stats.currentCycleProfit}` : '…'}
           accentClass="text-success"
+        />
+        <StatCard
+          label="Demo → enrollment rate"
+          value={stats ? (stats.demoConversionRate != null ? `${stats.demoConversionRate}%` : '—') : '…'}
+          accentClass="text-brand-violet"
         />
       </div>
 
@@ -310,6 +339,34 @@ export default function AdminDashboard() {
         </Card>
       )}
 
+      {demoFollowUps && demoFollowUps.length > 0 && (
+        <Card className="p-0 mb-8">
+          <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+            <h2 className="text-sm font-semibold text-navy">Demo classes needing follow-up</h2>
+            <span className="text-xs font-medium text-warning bg-warning-tint rounded-full px-2 py-0.5">
+              {demoFollowUps.length}
+            </span>
+          </div>
+          <div className="max-h-72 overflow-y-auto">
+            {demoFollowUps.map((d) => (
+              <Link
+                key={d.id}
+                to="/admin/demo-classes"
+                className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0 hover:bg-surface-sunken transition-colors duration-150 ease-out"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-navy truncate">{d.title}</div>
+                  <div className="text-xs text-text-secondary">{d.subtitle}</div>
+                </div>
+                <div className="text-sm font-medium text-warning whitespace-nowrap">
+                  {formatDate(d.date)} — never resolved
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {recentlyAdded && recentlyAdded.length > 0 && (
         <Card className="p-0 mb-8">
           <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
@@ -342,6 +399,7 @@ export default function AdminDashboard() {
           <table className="table">
             <thead className="table-head-row sticky top-0 z-10">
               <tr>
+                <th className="table-head-cell">#</th>
                 <th className="table-head-cell">Cycle</th>
                 <th className="table-head-cell">Status</th>
                 <th className="table-head-cell">B2B class count</th>
@@ -353,8 +411,9 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {(cycleHistory || []).map((c) => (
+              {(cycleHistory || []).map((c, i) => (
                 <tr key={c.cycle_id} className="table-row bg-white">
+                  <td className="table-cell text-text-tertiary">{i + 1}</td>
                   <td className="table-cell">{formatDate(c.cycle_start)} – {formatDate(c.cycle_end)}</td>
                   <td className="table-cell"><Badge status={c.status} /></td>
                   <td className="table-cell tabular-nums">{c.b2b_classes}</td>
@@ -366,16 +425,16 @@ export default function AdminDashboard() {
                 </tr>
               ))}
               {cycleHistory && cycleHistory.length === 0 && (
-                <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No billing cycles yet.</td></tr>
+                <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">No billing cycles yet.</td></tr>
               )}
               {!cycleHistory && (
-                <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+                <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
               )}
             </tbody>
             {cycleHistory && cycleHistory.length > 0 && (
               <tfoot className="sticky bottom-0 z-10">
                 <tr className="table-row bg-surface-sunken font-semibold">
-                  <td className="table-cell text-navy" colSpan={2}>Total</td>
+                  <td className="table-cell text-navy" colSpan={3}>Total</td>
                   <td className="table-cell tabular-nums">{historyTotals.b2b_classes}</td>
                   <td className="table-cell tabular-nums">₹{historyTotals.b2b_revenue.toFixed(2)}</td>
                   <td className="table-cell tabular-nums">{historyTotals.b2c_classes}</td>

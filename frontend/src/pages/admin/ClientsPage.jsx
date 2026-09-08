@@ -147,6 +147,7 @@ export default function ClientsPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Company</th>
               <th className="table-head-cell">Phone</th>
               <th className="table-head-cell">Active students</th>
@@ -156,8 +157,9 @@ export default function ClientsPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((c) => (
+            {filtered.map((c, i) => (
               <tr key={c.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
                   <Link to={`/admin/clients/${c.id}`} className="font-medium text-primary hover:underline focus-ring">{c.company_name}</Link>
                 </td>
@@ -185,10 +187,10 @@ export default function ClientsPage() {
               </tr>
             ))}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No clients found.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">No clients found.</td></tr>
             )}
             {loading && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>

@@ -17,7 +17,9 @@ const STYLES = {
   incomplete: 'bg-warning-tint text-warning border-warning-tint-border',
   open: 'bg-warning-tint text-warning border-warning-tint-border',
   paused: 'bg-warning-tint text-warning border-warning-tint-border',
-  trial: 'bg-info-tint text-info border-info-tint-border',
+  scheduled: 'bg-info-tint text-info border-info-tint-border',
+  enrolled: 'bg-success-tint text-success border-success-tint-border',
+  declined: 'bg-error-tint text-error border-error-tint-border',
 }
 
 // Statuses with no real "in-progress/health" meaning read better as a

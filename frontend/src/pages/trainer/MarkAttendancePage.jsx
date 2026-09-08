@@ -259,6 +259,7 @@ export default function MarkAttendancePage() {
             <table className="table">
               <thead className="table-head-row">
                 <tr>
+                  <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Date</th>
                   <th className="table-head-cell">Student</th>
                   <th className="table-head-cell">Course</th>
@@ -268,8 +269,9 @@ export default function MarkAttendancePage() {
                 </tr>
               </thead>
               <tbody>
-                {requests.map((r) => (
+                {requests.map((r, i) => (
                   <tr key={r.id} className="table-row">
+                    <td className="table-cell text-text-tertiary">{i + 1}</td>
                     <td className="table-cell">{formatDate(r.date)}</td>
                     <td className="table-cell">{r.student_name}</td>
                     <td className="table-cell">{r.course_name}</td>

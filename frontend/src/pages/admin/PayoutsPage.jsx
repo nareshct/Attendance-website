@@ -214,6 +214,7 @@ export default function PayoutsPage() {
             <table className="table">
               <thead className="table-head-row">
                 <tr>
+                  <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Trainer</th>
                   <th className="table-head-cell">Classes</th>
                   <th className="table-head-cell">Amount</th>
@@ -222,7 +223,7 @@ export default function PayoutsPage() {
                 </tr>
               </thead>
               <tbody>
-                {cyclePayouts.map((p) => {
+                {cyclePayouts.map((p, i) => {
                   const rowKey = `${c.id}:${p.trainer}`
                   const expanded = expandedPayout === rowKey
                   // No date-range filter — the API call already scopes this to exactly
@@ -235,6 +236,7 @@ export default function PayoutsPage() {
                   return (
                     <Fragment key={rowKey}>
                       <tr className="table-row">
+                        <td className="table-cell text-text-tertiary">{i + 1}</td>
                         <td className="table-cell">{p.trainer_name}</td>
                         <td className="table-cell tabular-nums">
                           <button onClick={() => toggleClasses(c, p.trainer)} className="hover:underline focus-ring">
@@ -263,10 +265,11 @@ export default function PayoutsPage() {
                       </tr>
                       {expanded && (
                         <tr className="table-row bg-surface-sunken">
-                          <td colSpan={5} className="p-0">
+                          <td colSpan={6} className="p-0">
                             <table className="table">
                               <thead className="table-head-row">
                                 <tr>
+                                  <th className="table-head-cell">#</th>
                                   <th className="table-head-cell">Date</th>
                                   <th className="table-head-cell">Student</th>
                                   <th className="table-head-cell">Course</th>
@@ -275,8 +278,9 @@ export default function PayoutsPage() {
                                 </tr>
                               </thead>
                               <tbody>
-                                {!loadingPayoutClasses && classes.map((a) => (
+                                {!loadingPayoutClasses && classes.map((a, j) => (
                                   <tr key={a.id} className="table-row">
+                                    <td className="table-cell text-text-tertiary">{j + 1}</td>
                                     <td className="table-cell">
                                       {formatDate(a.date)}
                                       {(a.date < c.cycle_start || a.date > c.cycle_end) && (
@@ -290,10 +294,10 @@ export default function PayoutsPage() {
                                   </tr>
                                 ))}
                                 {loadingPayoutClasses && (
-                                  <tr><td colSpan={5} className="px-4 py-4 text-center text-text-tertiary">Loading…</td></tr>
+                                  <tr><td colSpan={6} className="px-4 py-4 text-center text-text-tertiary">Loading…</td></tr>
                                 )}
                                 {!loadingPayoutClasses && classes.length === 0 && (
-                                  <tr><td colSpan={5} className="px-4 py-4 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
+                                  <tr><td colSpan={6} className="px-4 py-4 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
                                 )}
                               </tbody>
                             </table>
@@ -304,7 +308,7 @@ export default function PayoutsPage() {
                   )
                 })}
                 {cyclePayouts.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">
                     {isOpen ? 'No attendance marked yet in this cycle.' : 'No payouts for this cycle.'}
                   </td></tr>
                 )}

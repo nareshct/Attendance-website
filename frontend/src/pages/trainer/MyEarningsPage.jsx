@@ -206,6 +206,7 @@ export default function MyEarningsPage() {
             <table className="table">
               <thead className="table-head-row">
                 <tr>
+                  <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Date</th>
                   <th className="table-head-cell">Student</th>
                   <th className="table-head-cell">Course</th>
@@ -214,8 +215,9 @@ export default function MyEarningsPage() {
                 </tr>
               </thead>
               <tbody>
-                {!loadingCurrentCycleClasses && currentCycleClasses.map((a) => (
+                {!loadingCurrentCycleClasses && currentCycleClasses.map((a, i) => (
                   <tr key={a.id} className="table-row">
+                    <td className="table-cell text-text-tertiary">{i + 1}</td>
                     <td className="table-cell">
                       {formatDate(a.date)}
                       {isCarriedForward(a, current) && (
@@ -229,10 +231,10 @@ export default function MyEarningsPage() {
                   </tr>
                 ))}
                 {loadingCurrentCycleClasses && (
-                  <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
                 )}
                 {!loadingCurrentCycleClasses && currentCycleClasses.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
                 )}
               </tbody>
             </table>
@@ -273,6 +275,7 @@ export default function MyEarningsPage() {
             <table className="table">
               <thead className="table-head-row">
                 <tr>
+                  <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Date</th>
                   <th className="table-head-cell">Student</th>
                   <th className="table-head-cell">Course</th>
@@ -281,8 +284,9 @@ export default function MyEarningsPage() {
                 </tr>
               </thead>
               <tbody>
-                {!loadingLastCycleClasses && lastCycleClasses.map((a) => (
+                {!loadingLastCycleClasses && lastCycleClasses.map((a, i) => (
                   <tr key={a.id} className="table-row">
+                    <td className="table-cell text-text-tertiary">{i + 1}</td>
                     <td className="table-cell">
                       {formatDate(a.date)}
                       {isCarriedForward(a, lastCycle) && (
@@ -296,10 +300,10 @@ export default function MyEarningsPage() {
                   </tr>
                 ))}
                 {loadingLastCycleClasses && (
-                  <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
                 )}
                 {!loadingLastCycleClasses && lastCycleClasses.length === 0 && (
-                  <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No classes found for this cycle.</td></tr>
                 )}
               </tbody>
             </table>
@@ -312,6 +316,7 @@ export default function MyEarningsPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
               <th className="table-head-cell">Classes</th>
               <th className="table-head-cell">Amount</th>
@@ -320,10 +325,12 @@ export default function MyEarningsPage() {
             </tr>
           </thead>
           <tbody>
+            {(() => { let payoutRowNum = 0; return (<>
             {openCycleRows.map((oc) => (
               <Fragment key={`${oc.cycle_start}-${oc.cycle_end}`}>
                 {!oc.matchingPayout && (
                   <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                     <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                     <td className="table-cell tabular-nums">{oc.total_classes}</td>
                     <td className="table-cell tabular-nums">
@@ -348,6 +355,7 @@ export default function MyEarningsPage() {
                 )}
                 {oc.additional && (
                   <tr className="table-row bg-warning-tint/50">
+                    <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                     <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                     <td className="table-cell tabular-nums">+{oc.additional.classes}</td>
                     <td className="table-cell tabular-nums">
@@ -362,6 +370,7 @@ export default function MyEarningsPage() {
             ))}
             {payouts.map((p) => (
               <tr key={p.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{++payoutRowNum}</td>
                 <td className="table-cell">{formatDateRange(p.cycle_start, p.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{p.total_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -382,8 +391,9 @@ export default function MyEarningsPage() {
                 </td>
               </tr>
             ))}
+            </>) })()}
             {payouts.length === 0 && openCycleRows.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
             )}
           </tbody>
         </table>

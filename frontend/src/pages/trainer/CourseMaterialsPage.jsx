@@ -77,6 +77,7 @@ export default function CourseMaterialsPage() {
           <table className="table">
             <thead className="table-head-row">
               <tr>
+                <th className="table-head-cell">#</th>
                 <th className="table-head-cell">Title</th>
                 <th className="table-head-cell">Description</th>
                 <th className="table-head-cell">Uploaded</th>
@@ -84,8 +85,9 @@ export default function CourseMaterialsPage() {
               </tr>
             </thead>
             <tbody>
-              {g.items.map((m) => (
+              {g.items.map((m, i) => (
                 <tr key={m.id} className="table-row">
+                  <td className="table-cell text-text-tertiary">{i + 1}</td>
                   <td className="table-cell">{m.title}</td>
                   <td className="table-cell text-gray-500 max-w-xs truncate">{m.description}</td>
                   <td className="table-cell">{formatDate(m.uploaded_at)}</td>

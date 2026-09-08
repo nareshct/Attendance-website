@@ -84,16 +84,19 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         min_value=Decimal('0'), max_value=Decimal('15'),
     )
 
-    # Writable at creation (admin picks trial vs regular); validate() blocks changing it
-    # afterward — the only sanctioned transition is EnrollmentViewSet.convert_to_regular.
     current_pause_start = serializers.SerializerMethodField()
+    # Traceability back to the demo class that led to this enrollment, if any — see
+    # demo_classes.models.DemoClass.enrollment (a plain FK, not OneToOne, so this
+    # takes the first match; in practice DemoClassViewSet.enroll() only ever creates
+    # one enrollment per demo, so there's never more than one).
+    demo_source_date = serializers.SerializerMethodField()
 
     class Meta:
         model = Enrollment
         fields = [
             'id', 'student', 'student_name', 'student_source_type', 'course', 'course_name', 'trainer', 'trainer_name',
-            'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status', 'enrollment_type',
-            'current_pause_start', 'class_time', 'class_days', 'payment_type', 'discount_percent',
+            'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status',
+            'current_pause_start', 'demo_source_date', 'class_time', 'class_days', 'payment_type', 'discount_percent',
             'trainer_rate_per_class', 'client_rate_per_class',
         ]
         read_only_fields = ['batch_number', 'classes_completed', 'status']
@@ -110,6 +113,13 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             return None
         open_pause = obj.pauses.filter(end_date__isnull=True).order_by('-start_date').first()
         return open_pause.start_date if open_pause else None
+
+    def get_demo_source_date(self, obj):
+        # list(...) (not .first()) so this reads from prefetch_related('demo_class_source')
+        # on the callers' querysets (EnrollmentViewSet, MyStudentsView) instead of running
+        # one extra query per row — .first() would re-query and bypass that cache.
+        sources = list(obj.demo_class_source.all())
+        return sources[0].date if sources else None
 
     def validate_class_days(self, value):
         days = [d.strip().upper() for d in value.split(',') if d.strip()]
@@ -166,17 +176,6 @@ class EnrollmentSerializer(serializers.ModelSerializer):
                 f'Batch count can\'t be less than the {self.instance.classes_completed} classes already completed.'
             )
 
-        # enrollment_type only ever changes via EnrollmentViewSet.convert_to_regular
-        # (which sets up the billing a trial skipped) — never a plain PATCH.
-        if (
-            self.instance is not None
-            and 'enrollment_type' in attrs
-            and attrs['enrollment_type'] != self.instance.enrollment_type
-        ):
-            raise serializers.ValidationError(
-                "enrollment_type can't be changed directly — use the convert-to-regular action instead."
-            )
-
         # Earnings/invoices are calculated by grouping live Attendance rows by
         # enrollment.course, not a rate snapshotted per-session — so changing the course
         # after any class has already been taught would retroactively re-bill those past
@@ -211,13 +210,10 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Client rate is only valid for B2B students.')
 
         payment_type = attrs.get('payment_type')
-        is_trial = attrs.get('enrollment_type') == 'trial'
         # Payment plan fields are only meaningful — and only required — when creating a
         # new B2C enrollment. An update (e.g. editing class_time) shouldn't have to
-        # resend them just because the student happens to be B2C. A trial skips the
-        # payment plan entirely — it's set up later if/when it's converted to regular
-        # (see EnrollmentViewSet.convert_to_regular).
-        if self.instance is None and student and student.source_type == 'B2C' and not is_trial:
+        # resend them just because the student happens to be B2C.
+        if self.instance is None and student and student.source_type == 'B2C':
             if not payment_type:
                 raise serializers.ValidationError('B2C enrollments require: payment_type.')
             if not course:

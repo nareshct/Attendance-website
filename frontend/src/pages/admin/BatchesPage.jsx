@@ -291,6 +291,7 @@ export default function BatchesPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Batch</th>
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Schedule</th>
@@ -302,8 +303,9 @@ export default function BatchesPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((b) => (
+            {filtered.map((b, i) => (
               <tr key={b.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
                   <Link to={`/admin/batches/${b.id}`} className="font-medium text-primary hover:underline focus-ring">{b.name}</Link>
                 </td>
@@ -321,7 +323,7 @@ export default function BatchesPage() {
               </tr>
             ))}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No batches found.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">No batches found.</td></tr>
             )}
           </tbody>
         </table>

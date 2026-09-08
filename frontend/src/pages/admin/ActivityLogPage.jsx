@@ -18,10 +18,16 @@ const ACTION_LABELS = {
   // Enrollments / attendance
   enrollment_transfer: 'Transferred enrollment',
   enrollment_withdraw: 'Withdrew enrollment',
+  enrollment_pause: 'Paused enrollment',
+  enrollment_resume: 'Resumed enrollment',
   enrollment_status_change: 'Enrollment status changed',
   attendance_delete: 'Deleted attendance record',
   substitute_assign: 'Assigned substitute trainer',
   substitute_cancel: 'Cancelled substitute assignment',
+
+  // Demo classes
+  demo_class_decline: 'Declined demo class',
+  demo_class_enroll: 'Enrolled demo class into a course',
 
   // Students
   student_archive: 'Archived student',
@@ -92,6 +98,7 @@ export default function ActivityLogPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">When</th>
               <th className="table-head-cell">Who</th>
               <th className="table-head-cell">Action</th>
@@ -100,8 +107,9 @@ export default function ActivityLogPage() {
             </tr>
           </thead>
           <tbody>
-            {logs.map((log) => (
+            {logs.map((log, i) => (
               <tr key={log.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell whitespace-nowrap">{formatDateTime(log.created_at)}</td>
                 <td className="table-cell">{log.actor_name}</td>
                 <td className="table-cell">{ACTION_LABELS[log.action] || log.action}</td>
@@ -110,10 +118,10 @@ export default function ActivityLogPage() {
               </tr>
             ))}
             {!loading && logs.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No activity recorded yet.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No activity recorded yet.</td></tr>
             )}
             {loading && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>

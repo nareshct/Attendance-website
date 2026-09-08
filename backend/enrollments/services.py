@@ -309,14 +309,35 @@ def trainer_covers_enrollment(trainer, enrollment_id):
     ).exists()
 
 
+# Every class is assumed to run this long — see the docstring on find_schedule_conflict()
+# for why it's used to detect *overlapping* start times, not just identical ones.
+CLASS_DURATION_MINUTES = 60
+
+
+def _times_overlap(time_a, time_b):
+    """Whether two CLASS_DURATION_MINUTES-long classes starting at `time_a` and
+    `time_b` would occupy any of the same clock time — i.e. their start times are
+    less than one class length apart. Same-day only: a class starting late enough
+    to run past midnight isn't checked against the next/previous day's schedule —
+    the whole conflict model is already day-based (class_days), so a session
+    spilling across midnight was never represented either.
+    """
+    minutes_a = time_a.hour * 60 + time_a.minute
+    minutes_b = time_b.hour * 60 + time_b.minute
+    return abs(minutes_a - minutes_b) < CLASS_DURATION_MINUTES
+
+
 def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_id=None, date_range=None):
-    """The first ongoing enrollment that would clash with `trainer` teaching
-    at `class_time` on any of `class_days` — same exact time, at least one
-    overlapping day. Checks both the trainer's own permanently-assigned
-    enrollments and anything they're currently covering as a substitute.
-    Used to hard-block both a permanent Transfer and a new
-    SubstituteAssignment from double-booking a trainer. Returns None if
-    there's no conflict.
+    """The first ongoing enrollment that would clash with `trainer` teaching a
+    CLASS_DURATION_MINUTES-long class starting at `class_time` on any of
+    `class_days` — i.e. a start time within one class length of an existing one
+    (not just an identical start time — two 1-hour classes at 1:00 and 1:30
+    genuinely overlap even though neither start time matches the other), on at
+    least one overlapping day. Checks both the trainer's own
+    permanently-assigned enrollments and anything they're currently covering as
+    a substitute. Used to hard-block both a permanent Transfer and a new
+    SubstituteAssignment from double-booking a trainer. Returns None if there's
+    no conflict.
 
     `date_range` (start, end), when given, additionally scopes the substitute
     side of the check to assignments that overlap that range — irrelevant for
@@ -327,16 +348,21 @@ def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_i
         return None
     days = set(class_days.split(','))
 
-    own = Enrollment.objects.filter(trainer=trainer, status='ongoing', class_time=class_time)
+    # Overlap can't be expressed as a single equality filter, so this pulls every
+    # one of the trainer's ongoing enrollments (a trainer's own roster is small —
+    # a few dozen at most) and checks each in Python instead of in the query.
+    own = Enrollment.objects.filter(trainer=trainer, status='ongoing')
     if exclude_enrollment_id:
         own = own.exclude(id=exclude_enrollment_id)
     for enrollment in own:
-        if days & set((enrollment.class_days or '').split(',')):
+        if (
+            enrollment.class_time
+            and _times_overlap(enrollment.class_time, class_time)
+            and days & set((enrollment.class_days or '').split(','))
+        ):
             return enrollment
 
-    covering = SubstituteAssignment.objects.filter(
-        substitute_trainer=trainer, enrollment__class_time=class_time
-    ).select_related('enrollment')
+    covering = SubstituteAssignment.objects.filter(substitute_trainer=trainer).select_related('enrollment')
     if exclude_enrollment_id:
         covering = covering.exclude(enrollment_id=exclude_enrollment_id)
     if date_range:
@@ -350,7 +376,11 @@ def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_i
         # docstring) would incorrectly count as "still busy" forever.
         covering = covering.filter(end_date__gte=timezone.localdate())
     for assignment in covering:
-        if days & set((assignment.enrollment.class_days or '').split(',')):
+        if (
+            assignment.enrollment.class_time
+            and _times_overlap(assignment.enrollment.class_time, class_time)
+            and days & set((assignment.enrollment.class_days or '').split(','))
+        ):
             return assignment.enrollment
 
     return None

@@ -19,16 +19,10 @@ class Enrollment(models.Model):
         ('withdrawn', 'Withdrawn'),
     ]
 
-    TYPE_CHOICES = [
-        ('regular', 'Regular'),
-        ('trial', 'Trial'),
-    ]
-
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='enrollments')
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='enrollments')
     trainer = models.ForeignKey(Trainer, on_delete=models.CASCADE, related_name='enrollments')
     batch_number = models.IntegerField(default=1)
-    enrollment_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='regular')
     classes_completed = models.IntegerField(default=0, validators=[MinValueValidator(0)])
     classes_total = models.IntegerField(default=24, validators=[MinValueValidator(1)])
     start_date = models.DateField()
@@ -52,9 +46,11 @@ class Enrollment(models.Model):
     )
 
     class Meta:
-        # find_schedule_conflict() filters on exactly this combination (trainer,
-        # status='ongoing', class_time) on every transfer/substitute-assignment
-        # request — see the performance audit.
+        # find_schedule_conflict() filters on (trainer, status='ongoing') on every
+        # transfer/substitute-assignment/create/resume request — see the performance
+        # audit. class_time itself is no longer an equality filter there (overlap,
+        # not exact-match, is computed in Python — see _times_overlap()), but stays
+        # in the index rather than churning a migration to narrow it.
         indexes = [models.Index(fields=['trainer', 'status', 'class_time'])]
 
     def __str__(self):

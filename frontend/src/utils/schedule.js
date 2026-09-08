@@ -15,6 +15,14 @@ export function todayDayCode() {
   return DAY_CODES_BY_JS_DAY[new Date().getDay()]
 }
 
+// Parsed as a local calendar date (not UTC) — `new Date('YYYY-MM-DD')` parses as
+// UTC midnight, which can land on the wrong day in negative-UTC-offset timezones.
+export function dayCodeForDate(dateStr) {
+  if (!dateStr) return null
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return DAY_CODES_BY_JS_DAY[new Date(y, m - 1, d).getDay()]
+}
+
 export function formatDays(classDays) {
   if (!classDays) return '—'
   const codes = classDays.split(',')

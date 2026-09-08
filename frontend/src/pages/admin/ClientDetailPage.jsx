@@ -787,6 +787,7 @@ export default function ClientDetailPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
               <th className="table-head-cell">Classes</th>
               <th className="table-head-cell">Amount</th>
@@ -797,8 +798,9 @@ export default function ClientDetailPage() {
             </tr>
           </thead>
           <tbody>
-            {(currentCycle?.open_cycles || []).map((oc) => (
+            {(currentCycle?.open_cycles || []).map((oc, i) => (
               <tr key={`${oc.cycle_start}-${oc.cycle_end}`} className="table-row bg-warning-tint/50">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{oc.current_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -815,8 +817,9 @@ export default function ClientDetailPage() {
                 <td className="table-cell"></td>
               </tr>
             ))}
-            {invoices.map((inv) => (
+            {invoices.map((inv, i) => (
               <tr key={inv.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{(currentCycle?.open_cycles?.length || 0) + i + 1}</td>
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{inv.total_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -850,7 +853,7 @@ export default function ClientDetailPage() {
               </tr>
             ))}
             {invoices.length === 0 && !(currentCycle?.open_cycles?.length) && (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">No closed billing cycles for this client yet.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No closed billing cycles for this client yet.</td></tr>
             )}
           </tbody>
         </table>

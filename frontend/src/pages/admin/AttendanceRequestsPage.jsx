@@ -85,6 +85,7 @@ export default function AttendanceRequestsPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
               <th className="table-head-cell">Trainer</th>
               <th className="table-head-cell">Student</th>
@@ -96,8 +97,9 @@ export default function AttendanceRequestsPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredPending.map((r) => (
+            {filteredPending.map((r, i) => (
               <tr key={r.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(r.date)}</td>
                 <td className="table-cell">{r.trainer_name}</td>
                 <td className="table-cell">{r.student_name}</td>
@@ -126,7 +128,7 @@ export default function AttendanceRequestsPage() {
               </tr>
             ))}
             {filteredPending.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">
                 {pending.length === 0 ? 'No pending requests.' : 'No pending requests match your search.'}
               </td></tr>
             )}
@@ -139,6 +141,7 @@ export default function AttendanceRequestsPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Date</th>
               <th className="table-head-cell">Trainer</th>
               <th className="table-head-cell">Student</th>
@@ -149,8 +152,9 @@ export default function AttendanceRequestsPage() {
             </tr>
           </thead>
           <tbody>
-            {reviewed.map((r) => (
+            {reviewed.map((r, i) => (
               <tr key={r.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDate(r.date)}</td>
                 <td className="table-cell">{r.trainer_name}</td>
                 <td className="table-cell">{r.student_name}</td>
@@ -163,10 +167,10 @@ export default function AttendanceRequestsPage() {
               </tr>
             ))}
             {!reviewedLoading && reviewed.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">No reviewed requests yet.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No reviewed requests yet.</td></tr>
             )}
             {reviewedLoading && (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>

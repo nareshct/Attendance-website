@@ -20,24 +20,23 @@ from config.permissions import IsAdmin, IsAdminOrTrainer, IsClient, IsTrainer
 from trainers.models import Trainer
 
 from .certificate_pdf import render_certificate_pdf
-from .models import Enrollment, PaymentInstallment, PaymentPlan, SubstituteAssignment
+from .models import Enrollment, PaymentInstallment, SubstituteAssignment
 from .report_pdf import render_student_report_pdf
 from .serializers import EnrollmentSerializer, PaymentInstallmentSerializer, SubstituteAssignmentSerializer
 from .services import (
-    create_payment_plan,
     find_schedule_conflict,
     format_schedule,
     pause_enrollment,
     resume_enrollment,
-    total_amount_for_discount,
     trainer_covers_enrollment,
     trainer_payment_gate,
-    upfront_payment_for,
 )
 
 
 class EnrollmentViewSet(ModelViewSet):
-    queryset = Enrollment.objects.select_related('student__client', 'course', 'trainer').order_by('-start_date')
+    queryset = Enrollment.objects.select_related('student__client', 'course', 'trainer').prefetch_related(
+        'demo_class_source'
+    ).order_by('-start_date')
     serializer_class = EnrollmentSerializer
     permission_classes = [IsAdmin]
     # ?search= matches student name OR course name OR trainer name (case-insensitive
@@ -200,84 +199,6 @@ class EnrollmentViewSet(ModelViewSet):
             # resume_enrollment()'s conflict check before either commits.
             Trainer.objects.select_for_update().get(pk=enrollment.trainer_id)
             resume_enrollment(enrollment, resume_date, request.user)
-        return Response(self.get_serializer(enrollment).data)
-
-    @action(detail=True, methods=['post'])
-    def convert_to_regular(self, request, pk=None):
-        """Turn a trial enrollment into a regular one — sets up the billing a
-        trial skipped: classes_total/rate overrides and, for a B2C student, a
-        fresh PaymentPlan (a trial never had one, so this always creates —
-        never recalculate_payment_plan(), which assumes one already exists).
-        """
-        enrollment = self.get_object()
-        if enrollment.enrollment_type != 'trial':
-            return Response({'detail': 'This is not a trial enrollment.'}, status=status.HTTP_400_BAD_REQUEST)
-        if enrollment.status not in ('ongoing', 'paused'):
-            return Response(
-                {'detail': 'Only an ongoing or paused trial can be converted.'}, status=status.HTTP_400_BAD_REQUEST
-            )
-
-        classes_total = request.data.get('classes_total')
-        try:
-            classes_total = int(classes_total)
-        except (TypeError, ValueError):
-            return Response({'detail': 'classes_total is required and must be a number.'}, status=status.HTTP_400_BAD_REQUEST)
-        if classes_total < enrollment.classes_completed:
-            return Response(
-                {'detail': f"classes_total can't be less than the {enrollment.classes_completed} classes already completed."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        trainer_rate_per_class = request.data.get('trainer_rate_per_class') or None
-        client_rate_per_class = request.data.get('client_rate_per_class') or None
-        is_b2c = enrollment.student.source_type == 'B2C'
-
-        total_amount = None
-        payment_type = request.data.get('payment_type')
-        discount_percent = Decimal('0.00')
-        if is_b2c:
-            if payment_type not in dict(PaymentPlan.PLAN_CHOICES):
-                return Response({'detail': 'A valid payment_type is required to convert a B2C trial.'}, status=status.HTTP_400_BAD_REQUEST)
-            if not enrollment.course.rate_per_class:
-                return Response(
-                    {'detail': f'{enrollment.course.name} has no B2C rate set — set one on the Courses page first.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            try:
-                discount_percent = Decimal(str(request.data.get('discount_percent') or '0'))
-            except InvalidOperation:
-                return Response({'detail': 'discount_percent must be a number.'}, status=status.HTTP_400_BAD_REQUEST)
-            if discount_percent < 0 or discount_percent > 15:
-                return Response({'detail': 'discount_percent must be between 0 and 15.'}, status=status.HTTP_400_BAD_REQUEST)
-
-            total_amount = total_amount_for_discount(enrollment.course, classes_total, discount_percent)
-            upfront = upfront_payment_for(payment_type, total_amount, classes_total)
-            if upfront > total_amount:
-                return Response(
-                    {'detail': f'This plan requires ₹{upfront} upfront (before class 1), which is more than the discounted total course fee of ₹{total_amount}.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        with transaction.atomic():
-            enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=enrollment.pk)
-            enrollment.enrollment_type = 'regular'
-            enrollment.classes_total = classes_total
-            if trainer_rate_per_class is not None:
-                enrollment.trainer_rate_per_class = trainer_rate_per_class
-            if enrollment.student.source_type == 'B2B' and client_rate_per_class is not None:
-                enrollment.client_rate_per_class = client_rate_per_class
-            enrollment.save(update_fields=[
-                'enrollment_type', 'classes_total', 'trainer_rate_per_class', 'client_rate_per_class',
-            ])
-            enrollment.sync_completion_status()
-
-            if is_b2c:
-                create_payment_plan(enrollment, payment_type, total_amount, discount_percent)
-
-            log_action(
-                request.user, 'enrollment_convert_to_regular',
-                f'{enrollment.student.name} — {enrollment.course.name}', f'classes_total={classes_total}',
-            )
         return Response(self.get_serializer(enrollment).data)
 
     @action(detail=True, methods=['post'])
@@ -585,7 +506,7 @@ class MyStudentsView(ListAPIView):
         substitute_enrollment_ids = self._active_substitute_map().keys()
         return (
             Enrollment.objects.select_related('student', 'course', 'trainer', 'payment_plan')
-            .prefetch_related('payment_plan__installments')
+            .prefetch_related('payment_plan__installments', 'demo_class_source')
             .filter(Q(trainer=self.request.user.trainer) | Q(id__in=substitute_enrollment_ids))
             .exclude(Q(student__status='archived') & ~Q(status='completed'))
             # Powers the dashboard's "No recent class" alert without a separate,

@@ -70,6 +70,7 @@ export default function ClientInvoicesPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Cycle</th>
               <th className="table-head-cell">Classes</th>
               <th className="table-head-cell">Amount</th>
@@ -78,8 +79,9 @@ export default function ClientInvoicesPage() {
             </tr>
           </thead>
           <tbody>
-            {openCycles.map((oc) => (
+            {openCycles.map((oc, i) => (
               <tr key={oc.cycle_start} className="table-row bg-warning-tint/50">
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">{formatDateRange(oc.cycle_start, oc.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{oc.current_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -102,8 +104,9 @@ export default function ClientInvoicesPage() {
                 </td>
               </tr>
             ))}
-            {invoices.map((inv) => (
+            {invoices.map((inv, i) => (
               <tr key={inv.id} className="table-row">
+                <td className="table-cell text-text-tertiary">{openCycles.length + i + 1}</td>
                 <td className="table-cell">{formatDateRange(inv.cycle_start, inv.cycle_end)}</td>
                 <td className="table-cell tabular-nums">{inv.total_classes}</td>
                 <td className="table-cell tabular-nums">
@@ -135,10 +138,10 @@ export default function ClientInvoicesPage() {
               </tr>
             ))}
             {!loading && invoices.length === 0 && openCycles.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No invoices yet.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">No invoices yet.</td></tr>
             )}
             {loading && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>

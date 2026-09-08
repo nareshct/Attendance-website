@@ -30,7 +30,7 @@ const UPFRONT_MILESTONE = {
 const EMPTY_FORM = {
   student: '', course: '', trainer: '', class_time: '', class_days: [],
   payment_type: '', discount_percent: '0', classes_total: '24',
-  trainer_rate_per_class: '', client_rate_per_class: '', is_trial: false,
+  trainer_rate_per_class: '', client_rate_per_class: '',
 }
 
 // Mirrors Trainer.has_rate_for() — an explicit per-course override, or the trainer's
@@ -53,11 +53,28 @@ function rateForCourse(entity, courseId) {
   return entity.default_rate_per_class ?? entity.rate_per_class ?? null
 }
 
-// Mirrors find_schedule_conflict() in enrollments/services.py: same trainer, same
-// class_time, at least one overlapping class_day, on either the trainer's own ongoing
-// enrollments or anything they're currently covering as a substitute. Only checks
-// against enrollments/substitute assignments already loaded client-side — a best-effort
-// pre-check, not a replacement for the backend's own check.
+// Every class is assumed to run this long — mirrors CLASS_DURATION_MINUTES in
+// enrollments/services.py.
+const CLASS_DURATION_MINUTES = 60
+
+function timeToMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+// Two CLASS_DURATION_MINUTES-long classes overlap if their start times are less
+// than one class length apart — not just when they start at the exact same time
+// (1:00 and 1:30 genuinely overlap for two 1-hour classes).
+function timesOverlap(a, b) {
+  return Math.abs(timeToMinutes(a) - timeToMinutes(b)) < CLASS_DURATION_MINUTES
+}
+
+// Mirrors find_schedule_conflict() in enrollments/services.py: an overlapping
+// start time (not just an identical one), at least one overlapping class_day, on
+// either the trainer's own ongoing enrollments or anything they're currently
+// covering as a substitute. Only checks against enrollments/substitute
+// assignments already loaded client-side — a best-effort pre-check, not a
+// replacement for the backend's own check.
 function findScheduleConflict(trainerId, classTime, classDays, enrollments, substituteAssignments, excludeEnrollmentId = null) {
   if (!trainerId || !classTime || classDays.length === 0) return null
   const daysSet = new Set(classDays)
@@ -65,7 +82,7 @@ function findScheduleConflict(trainerId, classTime, classDays, enrollments, subs
 
   const own = enrollments.find((e) =>
     String(e.trainer) === String(trainerId) && e.status === 'ongoing' && e.id !== excludeEnrollmentId &&
-    (e.class_time || '').slice(0, 5) === classTime && overlapsDays(e.class_days)
+    e.class_time && timesOverlap((e.class_time || '').slice(0, 5), classTime) && overlapsDays(e.class_days)
   )
   if (own) return own
 
@@ -73,7 +90,7 @@ function findScheduleConflict(trainerId, classTime, classDays, enrollments, subs
     if (String(sa.substitute_trainer) !== String(trainerId)) continue
     const covered = enrollments.find((e) => e.id === sa.enrollment)
     if (!covered || covered.id === excludeEnrollmentId) continue
-    if ((covered.class_time || '').slice(0, 5) === classTime && overlapsDays(covered.class_days)) {
+    if (covered.class_time && timesOverlap((covered.class_time || '').slice(0, 5), classTime) && overlapsDays(covered.class_days)) {
       return covered
     }
   }
@@ -203,11 +220,10 @@ export default function EnrollmentsPage() {
           ...(selectedStudent?.source_type === 'B2B' && form.client_rate_per_class !== '' ? {
             client_rate_per_class: form.client_rate_per_class,
           } : {}),
-          ...(selectedStudent?.source_type === 'B2C' && !form.is_trial ? {
+          ...(selectedStudent?.source_type === 'B2C' ? {
             payment_type: form.payment_type,
             discount_percent: form.discount_percent || '0',
           } : {}),
-          ...(form.is_trial ? { enrollment_type: 'trial' } : {}),
         },
       })
       setForm(EMPTY_FORM)
@@ -235,7 +251,6 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
-    closeConvert()
     setTransferId(enrollmentId)
     setTransferTrainer('')
     setTransferError('')
@@ -276,7 +291,6 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
-    closeConvert()
     setWithdrawId(enrollmentId)
     setWithdrawRefundAmount('')
     setWithdrawRefundNote('')
@@ -389,61 +403,6 @@ export default function EnrollmentsPage() {
     }
   }
 
-  const [convertId, setConvertId] = useState(null)
-  const [convertForm, setConvertForm] = useState({
-    classes_total: '24', trainer_rate_per_class: '', client_rate_per_class: '',
-    payment_type: '', discount_percent: '0',
-  })
-  const [converting, setConverting] = useState(false)
-  const [convertError, setConvertError] = useState('')
-
-  function openConvert(enrollment) {
-    closeTransfer()
-    closeEditSchedule()
-    closeWithdraw()
-    closeSubstitute()
-    setConvertId(enrollment.id)
-    setConvertForm({
-      classes_total: String(enrollment.classes_total),
-      trainer_rate_per_class: enrollment.trainer_rate_per_class != null ? String(enrollment.trainer_rate_per_class) : '',
-      client_rate_per_class: enrollment.client_rate_per_class != null ? String(enrollment.client_rate_per_class) : '',
-      payment_type: '', discount_percent: '0',
-    })
-    setConvertError('')
-  }
-
-  function closeConvert() {
-    setConvertId(null)
-    setConvertError('')
-  }
-
-  async function handleConvert(enrollment) {
-    setConverting(true)
-    setConvertError('')
-    try {
-      await api(`/api/enrollments/${enrollment.id}/convert_to_regular/`, {
-        method: 'POST',
-        body: {
-          classes_total: Number(convertForm.classes_total),
-          ...(convertForm.trainer_rate_per_class !== '' ? { trainer_rate_per_class: convertForm.trainer_rate_per_class } : {}),
-          ...(enrollment.student_source_type === 'B2B' && convertForm.client_rate_per_class !== '' ? {
-            client_rate_per_class: convertForm.client_rate_per_class,
-          } : {}),
-          ...(enrollment.student_source_type === 'B2C' ? {
-            payment_type: convertForm.payment_type,
-            discount_percent: convertForm.discount_percent || '0',
-          } : {}),
-        },
-      })
-      closeConvert()
-      await loadEnrollments()
-    } catch (err) {
-      setConvertError(err.message)
-    } finally {
-      setConverting(false)
-    }
-  }
-
   const [substituteId, setSubstituteId] = useState(null)
   const [substituteTrainer, setSubstituteTrainer] = useState('')
   const [substituteStart, setSubstituteStart] = useState('')
@@ -458,7 +417,6 @@ export default function EnrollmentsPage() {
     closeWithdraw()
     closePause()
     closeResume()
-    closeConvert()
     setSubstituteId(enrollmentId)
     setSubstituteTrainer('')
     setSubstituteStart('')
@@ -531,7 +489,6 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
-    closeConvert()
     setEditId(enrollment.id)
     setEditCourse(String(enrollment.course))
     setEditClassTime((enrollment.class_time || '').slice(0, 5))
@@ -628,7 +585,6 @@ export default function EnrollmentsPage() {
   const transferEnrollment = enrollments.find((en) => en.id === transferId)
   const substituteEnrollment = enrollments.find((en) => en.id === substituteId)
   const withdrawEnrollment = enrollments.find((en) => en.id === withdrawId)
-  const convertEnrollment = enrollments.find((en) => en.id === convertId)
 
   // Search is already applied server-side (see enrollmentsPath above) — this only
   // layers the status tab on top of the already-matching results.
@@ -761,21 +717,13 @@ export default function EnrollmentsPage() {
                 ))}
               </div>
             </div>
-            <label className="sm:col-span-2 flex items-center gap-2 text-sm text-text-secondary">
-              <input
-                type="checkbox"
-                checked={form.is_trial}
-                onChange={(e) => setForm({ ...form, is_trial: e.target.checked })}
-              />
-              Trial enrollment{selectedStudent?.source_type === 'B2C' ? ' (no payment plan required)' : ''}
-            </label>
             {selectedStudent?.source_type === 'B2B' && (
               <>
-                <div className="input bg-surface-sunken text-text-secondary flex items-center justify-between">
-                  <span>Client</span>
-                  <span className="font-medium text-navy">
+                <div className="self-start">
+                  <label className="block text-xs text-text-secondary mb-1">Client</label>
+                  <div className="input bg-surface-sunken font-medium text-navy">
                     {selectedStudent.client_name || '— no client set on this student'}
-                  </span>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs text-text-secondary mb-1">Client rate/class (₹)</label>
@@ -791,27 +739,30 @@ export default function EnrollmentsPage() {
                 </div>
               </>
             )}
-            {selectedStudent?.source_type === 'B2C' && !form.is_trial && (
+            {selectedStudent?.source_type === 'B2C' && (
               <>
-                <p className="sm:col-span-2 text-xs text-text-tertiary -mb-1">Payment plan</p>
-                <select
-                  required
-                  value={form.payment_type}
-                  onChange={(e) => setForm({ ...form, payment_type: e.target.value })}
-                  className="input"
-                >
-                  <option value="">Select payment plan…</option>
-                  {PAYMENT_PLAN_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-                <div className="input bg-surface-sunken text-text-secondary flex items-center justify-between">
-                  <span>Course rate</span>
-                  <span className="font-medium text-navy">
-                    {selectedCourse?.rate_per_class ? `₹${selectedCourse.rate_per_class}/class` : '— select a course first'}
-                  </span>
+                <div className="self-start">
+                  <label className="block text-xs text-text-secondary mb-1">Payment plan</label>
+                  <select
+                    required
+                    value={form.payment_type}
+                    onChange={(e) => setForm({ ...form, payment_type: e.target.value })}
+                    className="input"
+                  >
+                    <option value="">Select payment plan…</option>
+                    {PAYMENT_PLAN_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
                 </div>
-                <div>
+                <div className="self-start">
+                  <label className="block text-xs text-text-secondary mb-1">Course rate</label>
+                  <div className="input bg-surface-sunken font-medium text-navy">
+                    {selectedCourse?.rate_per_class ? `₹${selectedCourse.rate_per_class}/class` : '— select a course first'}
+                  </div>
+                </div>
+                <div className="self-start">
+                  <label className="block text-xs text-text-secondary mb-1">Discount %</label>
                   <input
                     required
                     type="number"
@@ -829,11 +780,11 @@ export default function EnrollmentsPage() {
                     </p>
                   )}
                 </div>
-                <div className="input bg-surface-sunken text-text-secondary flex items-center justify-between">
-                  <span>Due before class 1</span>
-                  <span className="font-medium text-navy">
+                <div className="self-start">
+                  <label className="block text-xs text-text-secondary mb-1">Due before class 1</label>
+                  <div className="input bg-surface-sunken font-medium text-navy">
                     {upfrontPreview != null ? `₹${upfrontPreview}` : '—'}
-                  </span>
+                  </div>
                 </div>
                 {form.payment_type && (
                   <p className="sm:col-span-2 text-xs text-text-tertiary -mt-2">
@@ -1130,87 +1081,6 @@ export default function EnrollmentsPage() {
         </div>
       </Modal>
 
-      <Modal open={convertId != null} onClose={closeConvert} title="Convert trial to regular enrollment">
-        <div className="space-y-3">
-          <p className="text-sm text-text-secondary">
-            Set up billing for <strong>{convertEnrollment?.student_name}</strong> — {convertEnrollment?.course_name}.
-          </p>
-          <div>
-            <label className="block text-xs text-text-secondary mb-1">Batch count (total classes)</label>
-            <input
-              required
-              type="number"
-              min={convertEnrollment?.classes_completed || 1}
-              value={convertForm.classes_total}
-              onChange={(ev) => setConvertForm({ ...convertForm, classes_total: ev.target.value })}
-              className="input"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-text-secondary mb-1">Trainer rate/class (₹)</label>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Trainer rate/class"
-              value={convertForm.trainer_rate_per_class}
-              onChange={(ev) => setConvertForm({ ...convertForm, trainer_rate_per_class: ev.target.value })}
-              className="input"
-            />
-          </div>
-          {convertEnrollment?.student_source_type === 'B2B' && (
-            <div>
-              <label className="block text-xs text-text-secondary mb-1">Client rate/class (₹)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Client rate/class"
-                value={convertForm.client_rate_per_class}
-                onChange={(ev) => setConvertForm({ ...convertForm, client_rate_per_class: ev.target.value })}
-                className="input"
-              />
-            </div>
-          )}
-          {convertEnrollment?.student_source_type === 'B2C' && (
-            <>
-              <p className="text-xs text-text-tertiary -mb-1">Payment plan</p>
-              <select
-                required
-                value={convertForm.payment_type}
-                onChange={(ev) => setConvertForm({ ...convertForm, payment_type: ev.target.value })}
-                className="input"
-              >
-                <option value="">Select payment plan…</option>
-                {PAYMENT_PLAN_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              <input
-                required
-                type="number"
-                min="0"
-                max="15"
-                step="0.01"
-                placeholder="Discount %"
-                value={convertForm.discount_percent}
-                onChange={(ev) => setConvertForm({ ...convertForm, discount_percent: ev.target.value })}
-                className="input"
-              />
-            </>
-          )}
-          <Alert>{convertError}</Alert>
-          <div className="flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={closeConvert}>
-              Cancel
-            </Button>
-            <Button variant="success" disabled={converting} onClick={() => handleConvert(convertEnrollment)}>
-              {converting ? 'Converting…' : 'Convert'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <input
           placeholder="Search by student, course, or trainer…"
@@ -1258,9 +1128,11 @@ export default function EnrollmentsPage() {
                 <td className="table-cell">
                   <div className="flex flex-col items-start gap-1">
                     <Badge status={e.status} />
-                    {e.enrollment_type === 'trial' && <Badge status="trial" />}
                     {e.status === 'paused' && e.current_pause_start && (
                       <span className="text-xs text-text-tertiary">since {formatDate(e.current_pause_start)}</span>
+                    )}
+                    {e.demo_source_date && (
+                      <span className="text-xs text-text-tertiary">via demo {formatDate(e.demo_source_date)}</span>
                     )}
                   </div>
                 </td>
@@ -1288,11 +1160,6 @@ export default function EnrollmentsPage() {
                         {e.status === 'paused' && (
                           <button onClick={() => openResume(e.id)} className="font-medium text-primary hover:underline whitespace-nowrap focus-ring">
                             Resume
-                          </button>
-                        )}
-                        {e.enrollment_type === 'trial' && (e.status === 'ongoing' || e.status === 'paused') && (
-                          <button onClick={() => openConvert(e)} className="font-medium text-primary hover:underline whitespace-nowrap focus-ring">
-                            Convert to regular
                           </button>
                         )}
                         {(e.status === 'ongoing' || e.status === 'paused') && (
