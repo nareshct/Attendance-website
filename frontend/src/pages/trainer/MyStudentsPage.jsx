@@ -54,7 +54,7 @@ export default function MyStudentsPage() {
         <table className="table">
           <thead className="table-head-row">
             <tr>
-              {tab === 'completed' && <th className="table-head-cell">#</th>}
+              <th className="table-head-cell">#</th>
               <th className="table-head-cell">Student</th>
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Batch</th>
@@ -65,7 +65,7 @@ export default function MyStudentsPage() {
           <tbody>
             {filtered.map((e, i) => (
               <tr key={e.id} className="table-row">
-                {tab === 'completed' && <td className="table-cell text-gray-400">{i + 1}</td>}
+                <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
                   {(tab === 'ongoing' || tab === 'paused') ? (
                     <>

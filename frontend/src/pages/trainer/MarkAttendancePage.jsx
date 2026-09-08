@@ -94,7 +94,13 @@ export default function MarkAttendancePage() {
   }, [api])
 
   useEffect(() => {
-    api('/api/my-students/').then((e) => setEnrollments(e.filter((x) => x.status === 'ongoing' && !x.payment_blocked))).catch((err) => setError(err.message))
+    // Paused stays selectable here (unlike WeeklyScheduleGrid/schedule-conflict checks,
+    // which are deliberately ongoing-only) — a paused enrollment can still have a date
+    // from before the pause backfilled; the backend (enrollment_blocked_for_date) is
+    // what actually rejects a date that falls inside the paused window itself.
+    api('/api/my-students/')
+      .then((e) => setEnrollments(e.filter((x) => (x.status === 'ongoing' || x.status === 'paused') && !x.payment_blocked)))
+      .catch((err) => setError(err.message))
     loadHistory().catch((err) => setError(err.message))
     loadRequests().catch((err) => setError(err.message))
   }, [api, loadHistory, loadRequests])
@@ -218,7 +224,7 @@ export default function MarkAttendancePage() {
             onChange={(v) => { setForm({ ...form, enrollment: v }); setDuplicateConfirmPending(false) }}
             options={enrollments.map((en) => ({
               value: en.id,
-              label: `${en.student_name} — ${en.course_name} (Batch ${en.batch_number})${en.covering_for ? ` · Covering for ${en.covering_for}` : ''}`,
+              label: `${en.student_name} — ${en.course_name} (Batch ${en.batch_number})${en.status === 'paused' ? ' · Paused' : ''}${en.covering_for ? ` · Covering for ${en.covering_for}` : ''}`,
             }))}
           />
 

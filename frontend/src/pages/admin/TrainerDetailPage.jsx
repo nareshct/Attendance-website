@@ -409,43 +409,52 @@ export default function TrainerDetailPage() {
 
         <button
           onClick={() => {
-            setShowResetForm((v) => !v)
+            setShowResetForm(true)
             setResetError('')
             setResetSuccess(false)
           }}
           className="mt-4 pt-4 border-t border-gray-100 block text-xs font-medium text-primary hover:underline focus-ring"
         >
-          {showResetForm ? 'Cancel' : 'Reset password'}
+          Reset password
         </button>
-
-        {showResetForm && (
-          <form onSubmit={handleResetPassword} className="mt-3 pt-3 border-t border-gray-100 space-y-3 max-w-xs">
-            <input
-              required
-              type="password"
-              placeholder="New password"
-              autoComplete="new-password"
-              value={resetForm.new_password}
-              onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })}
-              className="input"
-            />
-            <input
-              required
-              type="password"
-              placeholder="Confirm new password"
-              autoComplete="new-password"
-              value={resetForm.confirm_password}
-              onChange={(e) => setResetForm({ ...resetForm, confirm_password: e.target.value })}
-              className="input"
-            />
-            <Alert>{resetError}</Alert>
-            {resetSuccess && <p className="text-xs text-success">Password reset successfully.</p>}
-            <Button disabled={resetting} type="submit">
-              {resetting ? 'Saving…' : 'Save new password'}
-            </Button>
-          </form>
-        )}
       </Card>
+
+      <Modal
+        open={showResetForm}
+        onClose={() => {
+          setShowResetForm(false)
+          setResetForm({ new_password: '', confirm_password: '' })
+          setResetError('')
+          setResetSuccess(false)
+        }}
+        title="Reset password"
+      >
+        <form onSubmit={handleResetPassword} className="space-y-3">
+          <input
+            required
+            type="password"
+            placeholder="New password"
+            autoComplete="new-password"
+            value={resetForm.new_password}
+            onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })}
+            className="input"
+          />
+          <input
+            required
+            type="password"
+            placeholder="Confirm new password"
+            autoComplete="new-password"
+            value={resetForm.confirm_password}
+            onChange={(e) => setResetForm({ ...resetForm, confirm_password: e.target.value })}
+            className="input"
+          />
+          <Alert>{resetError}</Alert>
+          {resetSuccess && <p className="text-xs text-success">Password reset successfully.</p>}
+          <Button disabled={resetting} type="submit">
+            {resetting ? 'Saving…' : 'Save new password'}
+          </Button>
+        </form>
+      </Modal>
 
       <Modal open={editingProfile} onClose={closeEditProfile} title="Edit trainer details" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 pb-4 border-b border-gray-100">

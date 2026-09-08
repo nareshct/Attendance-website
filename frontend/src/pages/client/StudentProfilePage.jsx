@@ -76,7 +76,7 @@ export default function StudentProfilePage() {
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
           <div><dt className="text-text-secondary">Student ID</dt><dd className="font-mono">{profile.student_id}</dd></div>
-          <div><dt className="text-text-secondary">Grade</dt><dd>Std {profile.grade}</dd></div>
+          <div><dt className="text-text-secondary">Grade</dt><dd>{profile.grade ? `Std ${profile.grade}` : '—'}</dd></div>
         </dl>
       </Card>
 

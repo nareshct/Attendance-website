@@ -65,7 +65,7 @@ export default function ParentSharePage() {
     <div className="min-h-screen bg-gray-50 py-10 px-4">
       <div className="max-w-2xl mx-auto">
         <h1 className="text-2xl font-semibold text-navy mb-1">{profile.name}</h1>
-        <p className="text-sm text-text-secondary mb-6">Std {profile.grade} · {profile.student_id}</p>
+        <p className="text-sm text-text-secondary mb-6">{profile.grade ? `Std ${profile.grade} · ` : ''}{profile.student_id}</p>
 
         <Alert className="mb-4">{downloadError}</Alert>
 

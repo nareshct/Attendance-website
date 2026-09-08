@@ -18,7 +18,7 @@ class Student(models.Model):
 
     student_id = models.CharField(max_length=20, unique=True, blank=True)
     name = models.CharField(max_length=255)
-    grade = models.CharField(max_length=20)
+    grade = models.CharField(max_length=20, blank=True, default='')
     parent_name = models.CharField(max_length=255, blank=True, default='')
     place = models.CharField(max_length=255, blank=True, default='')
     parent_phone_number = models.CharField(max_length=20, blank=True, default='')

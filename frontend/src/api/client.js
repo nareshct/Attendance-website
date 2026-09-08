@@ -49,7 +49,12 @@ function parseErrorDetail(data, fallback) {
   if (typeof data === 'object' && data !== null) {
     const firstKey = Object.keys(data)[0]
     const firstVal = data[firstKey]
-    return firstKey ? `${firstKey}: ${Array.isArray(firstVal) ? firstVal[0] : firstVal}` : JSON.stringify(data)
+    const message = Array.isArray(firstVal) ? firstVal[0] : firstVal
+    // DRF's default key for a plain-string error raised from a serializer's
+    // object-level validate() (as opposed to a specific field) — not a real field
+    // name, so prefixing it just reads as noise ("non_field_errors: ...").
+    if (firstKey === 'non_field_errors') return message
+    return firstKey ? `${firstKey}: ${message}` : JSON.stringify(data)
   }
   return fallback
 }

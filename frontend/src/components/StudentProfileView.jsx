@@ -358,7 +358,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
       <Card className="mb-6">
         <dl className={`grid grid-cols-2 gap-4 text-sm mb-2 ${profile.source_type !== undefined ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
           <div><dt className="text-text-secondary">Student ID</dt><dd className="font-mono">{profile.student_id}</dd></div>
-          <div><dt className="text-text-secondary">Grade</dt><dd>{profile.grade}</dd></div>
+          <div><dt className="text-text-secondary">Grade</dt><dd>{profile.grade || '—'}</dd></div>
           {profile.source_type !== undefined && (
             <div><dt className="text-text-secondary">Source</dt><dd>{profile.source_type}</dd></div>
           )}
@@ -396,7 +396,8 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
               </div>
               <div>
                 <label className="block text-xs text-text-secondary mb-1">Grade</label>
-                <select required value={profileForm?.grade ?? ''} onChange={(e) => setProfileForm({ ...profileForm, grade: e.target.value })} className="input">
+                <select value={profileForm?.grade ?? ''} onChange={(e) => setProfileForm({ ...profileForm, grade: e.target.value })} className="input">
+                  <option value="">Select grade… (optional)</option>
                   {GRADES.map((g) => <option key={g} value={g}>Std {g}</option>)}
                 </select>
               </div>
@@ -668,7 +669,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
         {profile.enrollments.length === 0 && <p className="text-text-tertiary text-sm">No enrollments yet.</p>}
       </div>
 
-      {allowEdit && profile.batch_enrollments && (
+      {allowEdit && profile.batch_enrollments && profile.batch_enrollments.length > 0 && (
         <>
           <h2 className="text-lg font-semibold text-navy mb-3 mt-8">Batches</h2>
           <div className="space-y-3">
@@ -720,7 +721,6 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 )}
               </Card>
             ))}
-            {profile.batch_enrollments.length === 0 && <p className="text-text-tertiary text-sm">No batches yet.</p>}
           </div>
         </>
       )}

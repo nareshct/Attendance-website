@@ -193,8 +193,8 @@ export default function StudentsPage() {
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input required maxLength={255} placeholder="Student name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input sm:col-span-2" />
 
-          <select required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} className="input">
-            <option value="">Select grade…</option>
+          <select value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} className="input">
+            <option value="">Select grade… (optional)</option>
             {GRADES.map((g) => <option key={g} value={g}>Std {g}</option>)}
           </select>
           <select
