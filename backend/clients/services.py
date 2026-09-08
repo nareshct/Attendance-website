@@ -118,13 +118,18 @@ def client_students_with_progress(client):
 
     students = Student.objects.filter(client=client).order_by('name')
 
+    # 'ongoing' and 'paused' are both "current" (not finished, just possibly on
+    # hold) for this tie-break — either beats completed/withdrawn, same as before.
+    def is_current(enrollment_status):
+        return enrollment_status in ('ongoing', 'paused')
+
     primary_enrollment = {}
     for e in Enrollment.objects.filter(student__client=client).select_related('course'):
         current = primary_enrollment.get(e.student_id)
         if (
             not current
-            or (e.status == 'ongoing' and current.status != 'ongoing')
-            or (e.status == current.status and e.start_date > current.start_date)
+            or (is_current(e.status) and not is_current(current.status))
+            or (is_current(e.status) == is_current(current.status) and e.start_date > current.start_date)
         ):
             primary_enrollment[e.student_id] = e
 

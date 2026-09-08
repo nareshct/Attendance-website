@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -242,7 +243,7 @@ export default function MarkAttendancePage() {
             rows={3}
           />
 
-          {error && <p className="text-error text-sm">{error}</p>}
+          <Alert>{error}</Alert>
           {success && <p className="text-success text-sm">{success}</p>}
 
           <Button type="submit" size="lg" disabled={submitting}>
@@ -364,7 +365,7 @@ export default function MarkAttendancePage() {
             className="input"
             rows={3}
           />
-          {editError && <p className="text-error text-sm">{editError}</p>}
+          <Alert>{editError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeEdit}>
               Cancel

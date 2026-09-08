@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card, StatCard } from '../../components/Card'
@@ -38,6 +39,9 @@ export default function BatchesPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [trainerNameInput, setTrainerNameInput] = useState('')
   const [error, setError] = useState('')
+  // Separate from `error` (page banner: list/summary load failures) so the "New batch"
+  // form's own error doesn't also render behind the modal in that banner.
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Debounced so rapid typing doesn't fire a request per keystroke — search runs
@@ -99,11 +103,11 @@ export default function BatchesPage() {
   async function handleSubmit(e) {
     e.preventDefault()
     if (form.class_days.length === 0) {
-      setError('Select at least one class day.')
+      setFormError('Select at least one class day.')
       return
     }
     setSubmitting(true)
-    setError('')
+    setFormError('')
     try {
       await api('/api/batches/', {
         method: 'POST',
@@ -126,7 +130,7 @@ export default function BatchesPage() {
       await reloadBatches()
       await loadSummary()
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -138,7 +142,7 @@ export default function BatchesPage() {
         <h1 className="text-2xl font-semibold text-navy">Batches</h1>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={loadSourceBreakdown}>Revenue by source</Button>
-          <Button onClick={() => setShowForm(true)}>+ New batch</Button>
+          <Button onClick={() => { setShowForm(true); setFormError('') }}>+ New batch</Button>
         </div>
       </div>
 
@@ -174,7 +178,7 @@ export default function BatchesPage() {
         ) : <p className="text-sm text-text-tertiary">Loading…</p>}
       </Modal>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
         <StatCard label="Batches" value={summary ? summary.batch_count : '…'} accentClass="text-navy" />
@@ -183,7 +187,7 @@ export default function BatchesPage() {
         <StatCard label="Pending" value={summary ? `₹${summary.total_pending}` : '…'} accentClass="text-warning" />
       </div>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="New batch" maxWidthClass="max-w-2xl">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="New batch" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input required placeholder="Batch name (e.g. Scratch — July 2026)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input sm:col-span-2" />
           <SearchableSelect
@@ -255,9 +259,9 @@ export default function BatchesPage() {
             Payouts for whoever runs this batch are added afterward, on the batch's own page — one per person.
           </p>
 
-          {error && <p className="sm:col-span-2 text-error text-xs">{error}</p>}
+          <Alert className="sm:col-span-2">{formError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>

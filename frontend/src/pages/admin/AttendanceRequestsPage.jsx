@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -71,7 +72,7 @@ export default function AttendanceRequestsPage() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">Attendance Requests</h1>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Pending</h2>
       <input

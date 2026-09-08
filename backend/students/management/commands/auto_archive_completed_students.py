@@ -11,12 +11,12 @@ from students.models import Student
 class Command(BaseCommand):
     help = (
         "Archives active students whose enrollments are all finished (at least one "
-        "completed, none still ongoing) once 30+ days have passed since the last class "
-        "on any of their completed enrollments. A student with one course still ongoing "
-        "is left alone even if another course of theirs already finished. Nothing in "
-        "this project runs on a schedule by itself; point your OS scheduler (Windows "
-        "Task Scheduler / cron) at this command to run it daily. Safe to run repeatedly "
-        "— already-archived students are simply skipped next time."
+        "completed, none still ongoing or paused) once 30+ days have passed since the "
+        "last class on any of their completed enrollments. A student with one course "
+        "still ongoing or paused is left alone even if another course of theirs already "
+        "finished. Nothing in this project runs on a schedule by itself; point your OS "
+        "scheduler (Windows Task Scheduler / cron) at this command to run it daily. Safe "
+        "to run repeatedly — already-archived students are simply skipped next time."
     )
 
     GRACE_DAYS = 30
@@ -26,7 +26,7 @@ class Command(BaseCommand):
 
         candidates = (
             Student.objects.filter(status='active')
-            .exclude(enrollments__status='ongoing')
+            .exclude(enrollments__status__in=['ongoing', 'paused'])
             .filter(enrollments__status='completed')
             .distinct()
         )

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card, StatCard } from '../../components/Card'
 import { TrendChart } from '../../components/TrendChart'
@@ -115,7 +116,11 @@ export default function TrainerDashboard() {
           (p) => p.cycle_start !== current.cycle_start || p.cycle_end !== current.cycle_end,
         )
         setStats({
-          ongoing: ongoing.length,
+          // The stat tile counts paused as still "active" (matches the admin dashboard
+          // and trainer active_student_count), but `ongoing` above stays ongoing-only —
+          // it drives today's schedule/quiet-student alerts, which a paused student
+          // correctly has neither of.
+          ongoing: ongoing.length + students.filter((s) => s.status === 'paused').length,
           current,
           lastCycle,
           pendingRequests: attendanceRequests.filter((r) => r.status === 'pending').length,
@@ -148,7 +153,7 @@ export default function TrainerDashboard() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">My Dashboard</h1>
 
-      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="Ongoing enrollments" value={stats ? stats.ongoing : '…'} accentClass="text-brand-violet" />

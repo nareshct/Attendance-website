@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
@@ -19,10 +20,20 @@ from config.permissions import IsAdmin, IsAdminOrTrainer, IsClient, IsTrainer
 from trainers.models import Trainer
 
 from .certificate_pdf import render_certificate_pdf
-from .models import Enrollment, PaymentInstallment, SubstituteAssignment
+from .models import Enrollment, PaymentInstallment, PaymentPlan, SubstituteAssignment
 from .report_pdf import render_student_report_pdf
 from .serializers import EnrollmentSerializer, PaymentInstallmentSerializer, SubstituteAssignmentSerializer
-from .services import find_schedule_conflict, trainer_covers_enrollment, trainer_payment_gate
+from .services import (
+    create_payment_plan,
+    find_schedule_conflict,
+    format_schedule,
+    pause_enrollment,
+    resume_enrollment,
+    total_amount_for_discount,
+    trainer_covers_enrollment,
+    trainer_payment_gate,
+    upfront_payment_for,
+)
 
 
 class EnrollmentViewSet(ModelViewSet):
@@ -92,7 +103,7 @@ class EnrollmentViewSet(ModelViewSet):
             )
             if conflict is not None:
                 return Response(
-                    {'detail': f'{trainer.name} already has a class at that time — {conflict.student.name} ({conflict.course.name}). Choose a different trainer.'},
+                    {'detail': f'{trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} — {conflict.student.name} ({conflict.course.name}). Choose a different trainer.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -135,9 +146,9 @@ class EnrollmentViewSet(ModelViewSet):
         # BillingCycleViewSet.close() for the same pattern.
         with transaction.atomic():
             enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=pk)
-            if enrollment.status != 'ongoing':
+            if enrollment.status not in ('ongoing', 'paused'):
                 return Response(
-                    {'detail': 'Only ongoing enrollments can be withdrawn.'}, status=status.HTTP_400_BAD_REQUEST
+                    {'detail': 'Only ongoing or paused enrollments can be withdrawn.'}, status=status.HTTP_400_BAD_REQUEST
                 )
 
             enrollment.status = 'withdrawn'
@@ -156,6 +167,117 @@ class EnrollmentViewSet(ModelViewSet):
                     detail += f' — {cancelled} pending installment(s) cancelled'
 
         log_action(request.user, 'enrollment_withdraw', detail, refund_note)
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=['post'])
+    def pause(self, request, pk=None):
+        """Put the enrollment on hold from a given date — see pause_enrollment()."""
+        start_date = parse_date(request.data.get('start_date') or '')
+        if start_date is None:
+            return Response({'detail': 'A valid start_date is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        reason = (request.data.get('reason') or '').strip()
+
+        with transaction.atomic():
+            # Same lock pattern as withdraw() — two concurrent pause clicks can't
+            # both pass the status check before either writes.
+            enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=pk)
+            pause_enrollment(enrollment, start_date, reason, request.user)
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=['post'])
+    def resume(self, request, pk=None):
+        """Resume a paused enrollment as of a given date — see resume_enrollment()."""
+        raw_resume_date = request.data.get('resume_date')
+        resume_date = parse_date(raw_resume_date) if raw_resume_date else timezone.localdate()
+        if resume_date is None:
+            return Response({'detail': 'resume_date is not a valid date.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=pk)
+            # Also lock the trainer's row — same reasoning as transfer()/assign_substitute():
+            # two concurrent requests that could each fill this time slot (e.g. a resume
+            # racing a new enrollment being created for the same trainer) can't both pass
+            # resume_enrollment()'s conflict check before either commits.
+            Trainer.objects.select_for_update().get(pk=enrollment.trainer_id)
+            resume_enrollment(enrollment, resume_date, request.user)
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=['post'])
+    def convert_to_regular(self, request, pk=None):
+        """Turn a trial enrollment into a regular one — sets up the billing a
+        trial skipped: classes_total/rate overrides and, for a B2C student, a
+        fresh PaymentPlan (a trial never had one, so this always creates —
+        never recalculate_payment_plan(), which assumes one already exists).
+        """
+        enrollment = self.get_object()
+        if enrollment.enrollment_type != 'trial':
+            return Response({'detail': 'This is not a trial enrollment.'}, status=status.HTTP_400_BAD_REQUEST)
+        if enrollment.status not in ('ongoing', 'paused'):
+            return Response(
+                {'detail': 'Only an ongoing or paused trial can be converted.'}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        classes_total = request.data.get('classes_total')
+        try:
+            classes_total = int(classes_total)
+        except (TypeError, ValueError):
+            return Response({'detail': 'classes_total is required and must be a number.'}, status=status.HTTP_400_BAD_REQUEST)
+        if classes_total < enrollment.classes_completed:
+            return Response(
+                {'detail': f"classes_total can't be less than the {enrollment.classes_completed} classes already completed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        trainer_rate_per_class = request.data.get('trainer_rate_per_class') or None
+        client_rate_per_class = request.data.get('client_rate_per_class') or None
+        is_b2c = enrollment.student.source_type == 'B2C'
+
+        total_amount = None
+        payment_type = request.data.get('payment_type')
+        discount_percent = Decimal('0.00')
+        if is_b2c:
+            if payment_type not in dict(PaymentPlan.PLAN_CHOICES):
+                return Response({'detail': 'A valid payment_type is required to convert a B2C trial.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not enrollment.course.rate_per_class:
+                return Response(
+                    {'detail': f'{enrollment.course.name} has no B2C rate set — set one on the Courses page first.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                discount_percent = Decimal(str(request.data.get('discount_percent') or '0'))
+            except InvalidOperation:
+                return Response({'detail': 'discount_percent must be a number.'}, status=status.HTTP_400_BAD_REQUEST)
+            if discount_percent < 0 or discount_percent > 15:
+                return Response({'detail': 'discount_percent must be between 0 and 15.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            total_amount = total_amount_for_discount(enrollment.course, classes_total, discount_percent)
+            upfront = upfront_payment_for(payment_type, total_amount, classes_total)
+            if upfront > total_amount:
+                return Response(
+                    {'detail': f'This plan requires ₹{upfront} upfront (before class 1), which is more than the discounted total course fee of ₹{total_amount}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        with transaction.atomic():
+            enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=enrollment.pk)
+            enrollment.enrollment_type = 'regular'
+            enrollment.classes_total = classes_total
+            if trainer_rate_per_class is not None:
+                enrollment.trainer_rate_per_class = trainer_rate_per_class
+            if enrollment.student.source_type == 'B2B' and client_rate_per_class is not None:
+                enrollment.client_rate_per_class = client_rate_per_class
+            enrollment.save(update_fields=[
+                'enrollment_type', 'classes_total', 'trainer_rate_per_class', 'client_rate_per_class',
+            ])
+            enrollment.sync_completion_status()
+
+            if is_b2c:
+                create_payment_plan(enrollment, payment_type, total_amount, discount_percent)
+
+            log_action(
+                request.user, 'enrollment_convert_to_regular',
+                f'{enrollment.student.name} — {enrollment.course.name}', f'classes_total={classes_total}',
+            )
         return Response(self.get_serializer(enrollment).data)
 
     @action(detail=True, methods=['post'])
@@ -200,7 +322,7 @@ class EnrollmentViewSet(ModelViewSet):
             )
             if conflict is not None:
                 return Response(
-                    {'detail': f'{substitute.name} already has a class at that time — {conflict.student.name} ({conflict.course.name}). Choose a different trainer or time.'},
+                    {'detail': f'{substitute.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} — {conflict.student.name} ({conflict.course.name}). Choose a different trainer or time.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 

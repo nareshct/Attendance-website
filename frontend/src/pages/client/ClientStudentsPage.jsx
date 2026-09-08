@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -54,7 +55,7 @@ export default function ClientStudentsPage() {
         </div>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">

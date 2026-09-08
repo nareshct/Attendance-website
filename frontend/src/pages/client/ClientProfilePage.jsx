@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
 
@@ -21,7 +22,7 @@ export default function ClientProfilePage() {
     }
   }, [api])
 
-  if (error) return <p className="text-error text-sm">{error}</p>
+  if (error) return <Alert>{error}</Alert>
   if (!profile) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   return (

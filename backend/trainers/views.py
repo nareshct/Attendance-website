@@ -56,7 +56,7 @@ class TrainerViewSet(ModelViewSet):
             .order_by().values('trainer').annotate(total=Sum('total_amount')).values('total')
         )
         qs = Trainer.objects.all().order_by('name').prefetch_related('course_rates').annotate(
-            active_student_count=Count('enrollments', filter=Q(enrollments__status='ongoing')),
+            active_student_count=Count('enrollments', filter=Q(enrollments__status__in=['ongoing', 'paused'])),
             pending_payout_amount=Coalesce(Subquery(pending_payouts), Decimal('0.00')),
         )
         status_param = self.request.query_params.get('status')

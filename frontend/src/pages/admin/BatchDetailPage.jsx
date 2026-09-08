@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { apiUpload, downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -600,7 +601,7 @@ export default function BatchDetailPage() {
     }
   }
 
-  if (error && !batch) return <p className="text-error text-sm">{error}</p>
+  if (error && !batch) return <Alert>{error}</Alert>
   if (!batch) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   const batchLocked = batch.status === 'completed' || batch.status === 'cancelled'
@@ -624,7 +625,7 @@ export default function BatchDetailPage() {
         </div>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
@@ -770,7 +771,7 @@ export default function BatchDetailPage() {
             <input placeholder="Google Meet link (optional)" value={batchForm.meet_link} onChange={(e) => setBatchForm({ ...batchForm, meet_link: e.target.value })} className="input sm:col-span-2" />
             <textarea placeholder="Description (optional)" value={batchForm.description} onChange={(e) => setBatchForm({ ...batchForm, description: e.target.value })} className="input sm:col-span-2" rows={2} />
 
-            {batchFormError && <p className="sm:col-span-2 text-error text-xs">{batchFormError}</p>}
+            <Alert className="sm:col-span-2">{batchFormError}</Alert>
             <div className="sm:col-span-2 flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={closeEditBatch}>
                 Cancel
@@ -865,7 +866,7 @@ export default function BatchDetailPage() {
             onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })}
             className="input"
           />
-          {addPayoutError && <p className="text-error text-xs">{addPayoutError}</p>}
+          <Alert>{addPayoutError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={() => setShowAddPayout(false)}>
               Cancel
@@ -890,7 +891,7 @@ export default function BatchDetailPage() {
           <input required placeholder="Conducted by (name)" value={sessionForm.conducted_by_name} onChange={(e) => setSessionForm({ ...sessionForm, conducted_by_name: e.target.value })} className="input" />
           <input placeholder="Topic covered (optional)" value={sessionForm.topic_covered} onChange={(e) => setSessionForm({ ...sessionForm, topic_covered: e.target.value })} className="input" />
           <input placeholder="Recording link (Google Drive, optional)" value={sessionForm.recording_link} onChange={(e) => setSessionForm({ ...sessionForm, recording_link: e.target.value })} className="input" />
-          {addSessionError && <p className="text-error text-xs">{addSessionError}</p>}
+          <Alert>{addSessionError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={() => setShowAddSession(false)}>
               Cancel
@@ -908,7 +909,7 @@ export default function BatchDetailPage() {
           <input required placeholder="Conducted by (name)" value={editSessionForm.conducted_by_name} onChange={(e) => setEditSessionForm({ ...editSessionForm, conducted_by_name: e.target.value })} className="input" />
           <input placeholder="Topic covered (optional)" value={editSessionForm.topic_covered} onChange={(e) => setEditSessionForm({ ...editSessionForm, topic_covered: e.target.value })} className="input" />
           <input placeholder="Recording link (Google Drive, optional)" value={editSessionForm.recording_link} onChange={(e) => setEditSessionForm({ ...editSessionForm, recording_link: e.target.value })} className="input" />
-          {editSessionError && <p className="text-error text-xs">{editSessionError}</p>}
+          <Alert>{editSessionError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={() => setEditSessionTarget(null)}>
               Cancel
@@ -1021,7 +1022,7 @@ export default function BatchDetailPage() {
               onChange={(e) => setImportFile(e.target.files[0] || null)}
               className="input"
             />
-            {importError && <p className="text-error text-xs">{importError}</p>}
+            <Alert>{importError}</Alert>
             {importResult && (
               <div className="text-xs bg-surface-sunken rounded-lg p-3 space-y-1">
                 <p className="text-success font-medium">
@@ -1128,7 +1129,7 @@ export default function BatchDetailPage() {
           <p className="text-xs text-text-tertiary">
             Fee: ₹{batch.fee_per_student} · {batch.payment_type_display}
           </p>
-          {addStudentError && <p className="text-error text-xs">{addStudentError}</p>}
+          <Alert>{addStudentError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeAddStudent}>
               Cancel
@@ -1168,7 +1169,7 @@ export default function BatchDetailPage() {
         </div>
       )}
 
-      {downloadError && <p className="text-error text-xs mb-3">{downloadError}</p>}
+      <Alert className="mb-3">{downloadError}</Alert>
 
       <div className="space-y-3 mb-3">
         {filteredEnrollments.map((e) => (
@@ -1291,7 +1292,7 @@ export default function BatchDetailPage() {
                 ))}
               </tbody>
             </table>
-            {installmentEditError && editingInstallmentId && <p className="text-error text-xs mt-1">{installmentEditError}</p>}
+            {editingInstallmentId && <Alert className="mt-1">{installmentEditError}</Alert>}
           </Card>
         ))}
         {enrollmentsLoading && <p className="text-text-tertiary text-sm">Loading…</p>}
@@ -1343,7 +1344,7 @@ export default function BatchDetailPage() {
               className="input"
             />
             <p className="text-xs text-text-tertiary">Leave the refund amount blank if nothing needs to be paid back.</p>
-            {withdrawError && <p className="text-error text-xs">{withdrawError}</p>}
+            <Alert>{withdrawError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={() => setWithdrawTarget(null)}>
                 Cancel
@@ -1381,7 +1382,7 @@ export default function BatchDetailPage() {
               onChange={(e) => setLeadInfoForm({ ...leadInfoForm, lead_source: e.target.value })}
               className="input"
             />
-            {leadInfoError && <p className="text-error text-xs">{leadInfoError}</p>}
+            <Alert>{leadInfoError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={() => setLeadInfoTarget(null)}>
                 Cancel

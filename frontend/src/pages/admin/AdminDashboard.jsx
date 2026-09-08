@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card, StatCard } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -72,7 +73,7 @@ export default function AdminDashboard() {
         setStats({
           activeStudents: students.filter((s) => s.status === 'active').length,
           activeTrainers: trainers.filter((t) => t.status === 'active').length,
-          ongoingEnrollments: enrollments.filter((e) => e.status === 'ongoing').length,
+          ongoingEnrollments: enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused').length,
           ongoingBatches: batches.filter((b) => b.status === 'ongoing').length,
           currentCycleProfit: currentCycle ? currentCycle.total_profit : null,
         })
@@ -121,7 +122,7 @@ export default function AdminDashboard() {
             remaining: Math.max(b.total_classes - b.session_count, 0),
           }))
         const nearingEnrollments = enrollments
-          .filter((e) => e.status === 'ongoing' && e.classes_total - e.classes_completed <= 2)
+          .filter((e) => (e.status === 'ongoing' || e.status === 'paused') && e.classes_total - e.classes_completed <= 2)
           .map((e) => ({
             id: `enrollment-${e.id}`,
             linkTo: `/admin/students/${e.student}`,
@@ -146,7 +147,7 @@ export default function AdminDashboard() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">Dashboard</h1>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <StatCard label="Active students" value={stats ? stats.activeStudents : '…'} accentClass="text-navy" />

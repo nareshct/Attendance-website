@@ -10,6 +10,7 @@ from .models import DAYS_OF_WEEK, Enrollment, PaymentInstallment, PaymentPlan, S
 from .services import (
     create_payment_plan,
     find_schedule_conflict,
+    format_schedule,
     recalculate_payment_plan,
     sync_enrollment_status_after_classes_total_change,
     total_amount_for_discount,
@@ -83,12 +84,16 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         min_value=Decimal('0'), max_value=Decimal('15'),
     )
 
+    # Writable at creation (admin picks trial vs regular); validate() blocks changing it
+    # afterward — the only sanctioned transition is EnrollmentViewSet.convert_to_regular.
+    current_pause_start = serializers.SerializerMethodField()
+
     class Meta:
         model = Enrollment
         fields = [
             'id', 'student', 'student_name', 'student_source_type', 'course', 'course_name', 'trainer', 'trainer_name',
-            'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status',
-            'class_time', 'class_days', 'payment_type', 'discount_percent',
+            'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status', 'enrollment_type',
+            'current_pause_start', 'class_time', 'class_days', 'payment_type', 'discount_percent',
             'trainer_rate_per_class', 'client_rate_per_class',
         ]
         read_only_fields = ['batch_number', 'classes_completed', 'status']
@@ -99,6 +104,12 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             # what's sent (see create()). Writable so it can be corrected afterward.
             'start_date': {'required': False},
         }
+
+    def get_current_pause_start(self, obj):
+        if obj.status != 'paused':
+            return None
+        open_pause = obj.pauses.filter(end_date__isnull=True).order_by('-start_date').first()
+        return open_pause.start_date if open_pause else None
 
     def validate_class_days(self, value):
         days = [d.strip().upper() for d in value.split(',') if d.strip()]
@@ -130,8 +141,8 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             )
             if conflict is not None:
                 raise serializers.ValidationError(
-                    f'{trainer.name} already has a class at that time — {conflict.student.name} '
-                    f'({conflict.course.name}). Choose a different time or trainer.'
+                    f'{trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} '
+                    f'— {conflict.student.name} ({conflict.course.name}). Choose a different time or trainer.'
                 )
 
         # start_date defaults to "today" at creation time (see create()) — often wrong
@@ -153,6 +164,17 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         if self.instance is not None and 'classes_total' in attrs and attrs['classes_total'] < self.instance.classes_completed:
             raise serializers.ValidationError(
                 f'Batch count can\'t be less than the {self.instance.classes_completed} classes already completed.'
+            )
+
+        # enrollment_type only ever changes via EnrollmentViewSet.convert_to_regular
+        # (which sets up the billing a trial skipped) — never a plain PATCH.
+        if (
+            self.instance is not None
+            and 'enrollment_type' in attrs
+            and attrs['enrollment_type'] != self.instance.enrollment_type
+        ):
+            raise serializers.ValidationError(
+                "enrollment_type can't be changed directly — use the convert-to-regular action instead."
             )
 
         # Earnings/invoices are calculated by grouping live Attendance rows by
@@ -189,10 +211,13 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Client rate is only valid for B2B students.')
 
         payment_type = attrs.get('payment_type')
+        is_trial = attrs.get('enrollment_type') == 'trial'
         # Payment plan fields are only meaningful — and only required — when creating a
         # new B2C enrollment. An update (e.g. editing class_time) shouldn't have to
-        # resend them just because the student happens to be B2C.
-        if self.instance is None and student and student.source_type == 'B2C':
+        # resend them just because the student happens to be B2C. A trial skips the
+        # payment plan entirely — it's set up later if/when it's converted to regular
+        # (see EnrollmentViewSet.convert_to_regular).
+        if self.instance is None and student and student.source_type == 'B2C' and not is_trial:
             if not payment_type:
                 raise serializers.ValidationError('B2C enrollments require: payment_type.')
             if not course:

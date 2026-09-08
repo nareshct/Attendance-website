@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert } from './Alert'
 import { Button } from './Button'
 import { Modal } from './Modal'
 import { SearchableSelect } from './SearchableSelect'
@@ -133,7 +134,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
 
   return (
     <Modal open={open} onClose={onClose} title={`Archive ${trainerName}`} maxWidthClass="max-w-3xl">
-      {loadError && <p className="text-error text-sm mb-4">{loadError}</p>}
+      <Alert className="mb-4">{loadError}</Alert>
 
       {!blockers && !loadError && <p className="text-sm text-text-tertiary">Checking for ongoing or pending work…</p>}
 
@@ -172,7 +173,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                           {busyKey === key ? 'Transferring…' : 'Transfer'}
                         </Button>
                       </div>
-                      {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                      <Alert className="mt-1">{rowErrors[key]}</Alert>
                     </div>
                   )
                 })}
@@ -191,7 +192,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       <div>
                         <p className="text-sm font-medium text-navy">{batch.name}</p>
                         <p className="text-xs text-text-tertiary">{batch.course_name}</p>
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <Button size="sm" variant="secondary" disabled={busyKey === key} onClick={() => handleRemoveFromBatch(batch)}>
                         {busyKey === key ? 'Removing…' : `Remove ${trainerName} from batch`}
@@ -214,7 +215,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       <div>
                         <p className="text-sm font-medium text-navy">{formatDate(r.date)} <span className="text-text-secondary font-normal">— {r.student_name} · {r.course_name}</span></p>
                         {r.topic_covered && <p className="text-xs text-text-tertiary">{r.topic_covered}</p>}
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <button disabled={busyKey === key} onClick={() => handleReviewRequest(r.id, 'approve')} className="text-xs font-medium text-success hover:underline disabled:opacity-60 focus-ring">
@@ -242,7 +243,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       <div>
                         <p className="text-sm font-medium text-navy">{formatDateRange(p.cycle_start, p.cycle_end)}</p>
                         <p className="text-xs text-text-tertiary">₹{p.total_amount}</p>
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <button disabled={busyKey === key} onClick={() => handlePayout(p.id, 'mark_paid')} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
@@ -270,7 +271,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       <div>
                         <p className="text-sm font-medium text-navy">{p.batch_name}</p>
                         <p className="text-xs text-text-tertiary">₹{p.amount}</p>
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <button disabled={busyKey === key} onClick={() => handleBatchPayout(p.id, 'mark_paid')} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
@@ -298,7 +299,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       <div>
                         <p className="text-sm font-medium text-navy">{a.student_name} <span className="text-text-secondary font-normal">— {a.course_name}</span></p>
                         <p className="text-xs text-text-tertiary">Covering {formatDate(a.start_date)} – {formatDate(a.end_date)}</p>
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <Button size="sm" variant="secondary" disabled={busyKey === key} onClick={() => handleCancelSubstitute(a.id)}>
                         {busyKey === key ? 'Cancelling…' : 'Cancel coverage'}
@@ -323,7 +324,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
                       ₹{c.total_amount} for {c.total_classes} class{c.total_classes === 1 ? '' : 'es'}
                       {c.carried_forward_count > 0 && ` (incl. ₹${c.carried_forward_amount} carried forward from ${c.carried_forward_count} late-approved class${c.carried_forward_count === 1 ? '' : 'es'})`}
                     </p>
-                    {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                    <Alert className="mt-1">{rowErrors[key]}</Alert>
                   </div>
                   <Button size="sm" variant="secondary" disabled={busyKey === key} onClick={handleSettleCurrentCycle}>
                     {busyKey === key ? 'Settling…' : 'Settle now'}
@@ -335,7 +336,7 @@ export function ArchiveTrainerModal({ open, trainerId, trainerName, onClose, onA
         </div>
       )}
 
-      {archiveError && <p className="text-error text-sm mt-4">{archiveError}</p>}
+      <Alert className="mt-4">{archiveError}</Alert>
 
       <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
         <Button type="button" variant="ghost" onClick={onClose}>

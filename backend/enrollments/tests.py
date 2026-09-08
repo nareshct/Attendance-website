@@ -14,10 +14,18 @@ from students.models import Student
 from trainers.models import Trainer
 
 from .certificate_pdf import render_certificate_pdf
-from .models import Enrollment, SubstituteAssignment
+from .models import Enrollment, EnrollmentPause, SubstituteAssignment
 from .report_pdf import render_student_report_pdf
 from .serializers import EnrollmentSerializer
-from .services import create_payment_plan, trainer_payment_gate, upfront_payment_for
+from .services import (
+    create_payment_plan,
+    enrollment_blocked_for_date,
+    format_schedule,
+    pause_enrollment,
+    resume_enrollment,
+    trainer_payment_gate,
+    upfront_payment_for,
+)
 from .views import (
     EnrollmentViewSet,
     MyClientEnrollmentCertificateView,
@@ -1101,3 +1109,289 @@ class EnrollmentRateChangeGuardTests(TestCase):
             instance=self.enrollment, data={'trainer_rate_per_class': '100.00'}, partial=True,
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
+
+
+class FormatScheduleTests(TestCase):
+    """Mirrors formatDays()/formatTime() in frontend/src/utils/schedule.js —
+    used to name the actual clashing slot in schedule-conflict messages."""
+
+    def test_multiple_days_and_am_time(self):
+        self.assertEqual(format_schedule(datetime.time(3, 0), 'TUE,WED,THU,FRI'), 'Tue, Wed, Thu, Fri · 3:00 AM')
+
+    def test_single_day_and_pm_time(self):
+        self.assertEqual(format_schedule(datetime.time(14, 30), 'MON'), 'Mon · 2:30 PM')
+
+    def test_noon_and_midnight(self):
+        self.assertEqual(format_schedule(datetime.time(12, 0), 'SUN'), 'Sun · 12:00 PM')
+        self.assertEqual(format_schedule(datetime.time(0, 0), 'SUN'), 'Sun · 12:00 AM')
+
+    def test_day_order_follows_week_order_not_input_order(self):
+        self.assertEqual(format_schedule(datetime.time(9, 0), 'SAT,MON,WED'), 'Mon, Wed, Sat · 9:00 AM')
+
+
+class PauseResumeServiceTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_pause_service', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_pause_service')
+        self.enrollment = _make_enrollment(self.trainer)
+
+    def test_pause_sets_status_and_creates_open_pause(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), 'traveling', self.admin)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'paused')
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.start_date, datetime.date(2026, 9, 5))
+        self.assertIsNone(pause.end_date)
+        self.assertEqual(pause.reason, 'traveling')
+
+        log = AuditLog.objects.filter(action='enrollment_pause').latest('created_at')
+        self.assertIn('traveling', log.detail)
+
+    def test_pause_rejected_when_not_ongoing(self):
+        self.enrollment.status = 'completed'
+        self.enrollment.save(update_fields=['status'])
+        with self.assertRaises(Exception):
+            pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+
+    def test_pause_rejected_before_enrollment_start_date(self):
+        with self.assertRaises(Exception):
+            pause_enrollment(self.enrollment, datetime.date(2025, 12, 31), '', self.admin)
+
+    def test_resume_closes_pause_and_sets_ongoing(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'ongoing')
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.end_date, datetime.date(2026, 9, 20))
+
+    def test_resume_rejected_when_not_paused(self):
+        with self.assertRaises(Exception):
+            resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+
+    def test_resume_rejected_before_pause_start(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        with self.assertRaises(Exception):
+            resume_enrollment(self.enrollment, datetime.date(2026, 9, 1), self.admin)
+
+    def test_resume_rejected_when_trainer_now_has_a_conflicting_class(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+
+        # A paused enrollment doesn't occupy the trainer's slot (see
+        # find_schedule_conflict), so a new ongoing enrollment could legitimately be
+        # booked into the exact same time/day while this one was paused.
+        other_course = Course.objects.create(name='Other Course', total_classes=24, rate_per_class=Decimal('1000'))
+        other_student = Student.objects.create(name='Other Kid', grade='5', source_type='B2C')
+        Enrollment.objects.create(
+            student=other_student, course=other_course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='10:00', class_days='MON',
+        )
+
+        with self.assertRaises(Exception) as ctx:
+            resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        self.assertIn('Mon · 10:00 AM', str(ctx.exception))
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'paused')
+        self.assertIsNone(self.enrollment.pauses.get().end_date)
+
+    def test_resume_flips_to_completed_when_classes_already_done(self):
+        self.enrollment.classes_total = 5
+        self.enrollment.classes_completed = 5
+        self.enrollment.save(update_fields=['classes_total', 'classes_completed'])
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'completed')
+
+    def test_sync_completion_status_never_touches_paused(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        self.enrollment.classes_completed = self.enrollment.classes_total
+        self.enrollment.save(update_fields=['classes_completed'])
+        result = self.enrollment.sync_completion_status()
+        self.assertIsNone(result)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'paused')
+
+    def test_enrollment_blocked_for_date_covers_open_and_closed_windows(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        self.assertFalse(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 9, 4)))
+        self.assertTrue(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 9, 5)))
+        self.assertTrue(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 12, 1)))
+
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        self.enrollment.refresh_from_db()
+        self.assertTrue(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 9, 10)))
+        self.assertFalse(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 9, 20)))
+        self.assertFalse(enrollment_blocked_for_date(self.enrollment, datetime.date(2026, 9, 4)))
+
+
+class PauseActionTests(APITestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_pause_action', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_pause_action')
+        self.enrollment = _make_enrollment(self.trainer)
+        self.factory = APIRequestFactory()
+
+    def _pause(self, **body):
+        request = self.factory.post(f'/api/enrollments/{self.enrollment.id}/pause/', body, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'pause'})(request, pk=self.enrollment.id)
+
+    def test_pause_via_api(self):
+        response = self._pause(start_date='2026-09-05', reason='traveling')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['status'], 'paused')
+        self.assertEqual(str(response.data['current_pause_start']), '2026-09-05')
+
+    def test_missing_start_date_is_rejected(self):
+        response = self._pause()
+        self.assertEqual(response.status_code, 400)
+
+    def test_cannot_pause_a_non_ongoing_enrollment(self):
+        self.enrollment.status = 'withdrawn'
+        self.enrollment.save(update_fields=['status'])
+        response = self._pause(start_date='2026-09-05')
+        self.assertEqual(response.status_code, 400)
+
+
+class ResumeActionTests(APITestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_resume_action', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_resume_action')
+        self.enrollment = _make_enrollment(self.trainer)
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        self.factory = APIRequestFactory()
+
+    def _resume(self, **body):
+        request = self.factory.post(f'/api/enrollments/{self.enrollment.id}/resume/', body, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'resume'})(request, pk=self.enrollment.id)
+
+    def test_resume_via_api(self):
+        response = self._resume(resume_date='2026-09-20')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['status'], 'ongoing')
+
+    def test_cannot_resume_a_non_paused_enrollment(self):
+        self.enrollment.status = 'ongoing'
+        self.enrollment.save(update_fields=['status'])
+        response = self._resume(resume_date='2026-09-20')
+        self.assertEqual(response.status_code, 400)
+
+
+class WithdrawFromPausedTests(APITestCase):
+    """Withdrawing directly from 'paused' is allowed — a paused student
+    quitting shouldn't require resuming first. See EnrollmentViewSet.withdraw."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_withdraw_paused', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_withdraw_paused')
+        self.enrollment = _make_enrollment(self.trainer)
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        self.factory = APIRequestFactory()
+
+    def test_can_withdraw_a_paused_enrollment(self):
+        request = self.factory.post(f'/api/enrollments/{self.enrollment.id}/withdraw/', {}, format='json')
+        force_authenticate(request, user=self.admin)
+        response = EnrollmentViewSet.as_view({'post': 'withdraw'})(request, pk=self.enrollment.id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.status, 'withdrawn')
+
+
+class TrialEnrollmentSerializerTests(TestCase):
+    """A trial enrollment's only functional difference: a B2C trial skips
+    the payment-plan requirement entirely. See EnrollmentSerializer.validate()."""
+
+    def setUp(self):
+        self.trainer = _make_trainer(username='trainer_trial')
+        self.course = Course.objects.create(name='Trial Course', total_classes=24, rate_per_class=Decimal('1000'))
+
+    def test_b2c_trial_does_not_require_payment_type(self):
+        student = Student.objects.create(name='Trial Kid', grade='5', source_type='B2C')
+        serializer = EnrollmentSerializer(data={
+            'student': student.id, 'course': self.course.id, 'trainer': self.trainer.id,
+            'class_time': '10:00', 'class_days': 'MON', 'enrollment_type': 'trial',
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        enrollment = serializer.save()
+        self.assertEqual(enrollment.enrollment_type, 'trial')
+        self.assertFalse(hasattr(enrollment, 'payment_plan'))
+
+    def test_b2c_regular_still_requires_payment_type(self):
+        student = Student.objects.create(name='Regular Kid', grade='5', source_type='B2C')
+        serializer = EnrollmentSerializer(data={
+            'student': student.id, 'course': self.course.id, 'trainer': self.trainer.id,
+            'class_time': '10:00', 'class_days': 'MON',
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('non_field_errors', serializer.errors)
+
+    def test_enrollment_type_cannot_be_changed_via_plain_patch(self):
+        enrollment = _make_enrollment(self.trainer)
+        serializer = EnrollmentSerializer(instance=enrollment, data={'enrollment_type': 'trial'}, partial=True)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("can't be changed directly", str(serializer.errors))
+
+
+class ConvertToRegularActionTests(APITestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_convert', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_convert')
+        self.factory = APIRequestFactory()
+
+    def _make_trial(self, source_type='B2C'):
+        course = Course.objects.create(name='Convert Course', total_classes=24, rate_per_class=Decimal('1000'))
+        student = Student.objects.create(name='Convert Kid', grade='5', source_type=source_type)
+        return Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer, enrollment_type='trial',
+            start_date=datetime.date(2026, 1, 1), class_time='11:00', class_days='TUE',
+        )
+
+    def _convert(self, enrollment, **body):
+        request = self.factory.post(f'/api/enrollments/{enrollment.id}/convert_to_regular/', body, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'convert_to_regular'})(request, pk=enrollment.id)
+
+    def test_b2c_trial_conversion_creates_a_payment_plan(self):
+        enrollment = self._make_trial('B2C')
+        response = self._convert(enrollment, classes_total=24, payment_type='two_installments', discount_percent='0')
+        self.assertEqual(response.status_code, 200, response.data)
+
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.enrollment_type, 'regular')
+        self.assertTrue(hasattr(enrollment, 'payment_plan'))
+        self.assertEqual(enrollment.payment_plan.total_amount, Decimal('24000.00'))
+
+    def test_b2b_trial_conversion_needs_no_payment_type(self):
+        enrollment = self._make_trial('B2B')
+        response = self._convert(enrollment, classes_total=24)
+        self.assertEqual(response.status_code, 200, response.data)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.enrollment_type, 'regular')
+        self.assertFalse(hasattr(enrollment, 'payment_plan'))
+
+    def test_b2c_conversion_without_payment_type_is_rejected(self):
+        enrollment = self._make_trial('B2C')
+        response = self._convert(enrollment, classes_total=24)
+        self.assertEqual(response.status_code, 400)
+
+    def test_cannot_convert_a_non_trial_enrollment(self):
+        enrollment = _make_enrollment(self.trainer)
+        response = self._convert(enrollment, classes_total=24, payment_type='two_installments')
+        self.assertEqual(response.status_code, 400)
+
+    def test_classes_total_below_completed_is_rejected(self):
+        enrollment = self._make_trial('B2C')
+        enrollment.classes_completed = 5
+        enrollment.save(update_fields=['classes_completed'])
+        response = self._convert(enrollment, classes_total=2, payment_type='two_installments')
+        self.assertEqual(response.status_code, 400)

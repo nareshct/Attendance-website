@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from './Alert'
 import { Badge } from './Badge'
 import { Button } from './Button'
 import { Modal } from './Modal'
@@ -91,7 +92,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
 
   return (
     <Modal open={open} onClose={onClose} title={`Archive ${clientName}`} maxWidthClass="max-w-2xl">
-      {loadError && <p className="text-error text-sm mb-4">{loadError}</p>}
+      <Alert className="mb-4">{loadError}</Alert>
 
       {!blockers && !loadError && <p className="text-sm text-text-tertiary">Checking for active students or unpaid invoices…</p>}
 
@@ -112,7 +113,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
               <h3 className="text-sm font-semibold text-navy mb-2">Active students ({b.active_students.length})</h3>
               <div className="space-y-2">
                 {b.active_students.map((s) => {
-                  const hasOngoing = s.enrollments.some((e) => e.status === 'ongoing')
+                  const hasOngoing = s.enrollments.some((e) => e.status === 'ongoing' || e.status === 'paused')
                   const archiveKey = `student-${s.id}`
                   const error = studentError(s)
                   return (
@@ -138,7 +139,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
                                 </span>
                                 <div className="flex items-center gap-2 shrink-0">
                                   <Badge status={e.status} />
-                                  {e.status === 'ongoing' && (
+                                  {(e.status === 'ongoing' || e.status === 'paused') && (
                                     <button
                                       disabled={busyKey === withdrawKey}
                                       onClick={() => handleWithdraw(e.id)}
@@ -155,7 +156,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
                       ) : (
                         <p className="text-xs text-text-tertiary">No enrollments.</p>
                       )}
-                      {error && <p className="text-error text-xs mt-2">{error}</p>}
+                      <Alert className="mt-2">{error}</Alert>
                     </div>
                   )
                 })}
@@ -174,7 +175,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
                       <div>
                         <p className="text-sm font-medium text-navy">{formatDateRange(inv.cycle_start, inv.cycle_end)}</p>
                         <p className="text-xs text-text-tertiary">₹{inv.amount}</p>
-                        {rowErrors[key] && <p className="text-error text-xs mt-1">{rowErrors[key]}</p>}
+                        <Alert className="mt-1">{rowErrors[key]}</Alert>
                       </div>
                       <Button size="sm" disabled={busyKey === key} onClick={() => handleMarkReceived(inv.id)}>
                         {busyKey === key ? 'Marking…' : 'Mark received'}
@@ -200,7 +201,7 @@ export function ArchiveClientModal({ open, clientId, clientName, onClose, onArch
         </div>
       )}
 
-      {archiveError && <p className="text-error text-sm mt-4">{archiveError}</p>}
+      <Alert className="mt-4">{archiveError}</Alert>
 
       <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
         <Button type="button" variant="ghost" onClick={onClose}>

@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from enrollments.models import SubstituteAssignment
-from enrollments.services import trainer_payment_gate
+from enrollments.services import enrollment_blocked_for_date, trainer_payment_gate
 
 from .models import Attendance, AttendanceRequest
 
@@ -98,6 +98,19 @@ class AttendanceSerializer(serializers.ModelSerializer):
             ).exists()
             if not is_owner and not is_covering:
                 raise serializers.ValidationError('You can only mark attendance for your own students.')
+
+        # Paused is date-dependent (unlike the unconditional withdrawn/completed block
+        # in validate_enrollment above), so it's checked here where both `enrollment`
+        # and `date` are available together — a pause blocks marking attendance from
+        # its start date onward, but still allows backfilling a date from before the
+        # pause, and stays blocked forever once resumed (see enrollment_blocked_for_date).
+        if self.instance is None:
+            enrollment = attrs.get('enrollment')
+            attendance_date = attrs.get('date')
+            if enrollment is not None and attendance_date is not None and enrollment_blocked_for_date(enrollment, attendance_date):
+                raise serializers.ValidationError(
+                    'Attendance cannot be marked for this date — the enrollment was paused then.'
+                )
 
         # Editing an existing row onto a date that already has another row is always
         # blocked outright — there's no approval path for that. Create-time duplicates

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { useAuth } from '../../hooks/useAuth'
@@ -63,7 +64,7 @@ export default function ClientInvoicesPage() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">Invoices</h1>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">

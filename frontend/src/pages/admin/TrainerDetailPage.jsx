@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ActiveStudentsModal } from '../../components/ActiveStudentsModal'
+import { Alert } from '../../components/Alert'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -265,7 +266,7 @@ export default function TrainerDetailPage() {
     }
   }
 
-  if (error && !trainer) return <p className="text-error text-sm">{error}</p>
+  if (error && !trainer) return <Alert>{error}</Alert>
   if (!trainer) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   const ratedCourseIds = new Set(trainer.course_rates.map((r) => r.course))
@@ -273,7 +274,7 @@ export default function TrainerDetailPage() {
 
   const visibleAttendance = [...attendance].sort((a, b) => b.date.localeCompare(a.date))
 
-  const ongoingEnrollments = enrollments.filter((e) => e.status === 'ongoing')
+  const ongoingEnrollments = enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused')
 
   const approvedRequestsCount = attendanceRequests.filter((r) => r.status === 'approved').length
   // Deliberately excludes the live, still-open current cycle — that amount isn't due
@@ -341,8 +342,8 @@ export default function TrainerDetailPage() {
         </div>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
-      {unarchiveError && <p className="text-error text-sm mb-4">{unarchiveError}</p>}
+      <Alert className="mb-4">{error}</Alert>
+      <Alert className="mb-4">{unarchiveError}</Alert>
 
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm mb-4">
@@ -425,7 +426,7 @@ export default function TrainerDetailPage() {
               onChange={(e) => setResetForm({ ...resetForm, confirm_password: e.target.value })}
               className="input"
             />
-            {resetError && <p className="text-xs text-error">{resetError}</p>}
+            <Alert>{resetError}</Alert>
             {resetSuccess && <p className="text-xs text-success">Password reset successfully.</p>}
             <Button disabled={resetting} type="submit">
               {resetting ? 'Saving…' : 'Save new password'}
@@ -460,7 +461,7 @@ export default function TrainerDetailPage() {
               className="input"
             />
           </div>
-          {profileError && <p className="sm:col-span-3 text-error text-xs">{profileError}</p>}
+          <Alert className="sm:col-span-3">{profileError}</Alert>
           <div className="sm:col-span-3 flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeEditProfile}>
               Cancel
@@ -496,7 +497,7 @@ export default function TrainerDetailPage() {
               <Button disabled={submitting} type="submit" variant="success">
                 {submitting ? 'Saving…' : 'Save rate'}
               </Button>
-              {rateError && <p className="sm:col-span-3 text-error text-xs">{rateError}</p>}
+              <Alert className="sm:col-span-3">{rateError}</Alert>
             </form>
           )}
 
@@ -545,7 +546,7 @@ export default function TrainerDetailPage() {
                 onChange={(e) => setEditingRateAmount(e.target.value)}
                 className="input"
               />
-              {rateError && <p className="text-error text-xs">{rateError}</p>}
+              <Alert>{rateError}</Alert>
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="ghost" onClick={() => setEditingRateId(null)}>
                   Cancel
@@ -564,46 +565,8 @@ export default function TrainerDetailPage() {
         <WeeklyScheduleGrid enrollments={enrollments} />
       </Card>
 
-      <h2 className="text-lg font-semibold text-navy mb-1">Recent attendance</h2>
-      <p className="text-xs text-text-tertiary mb-3">Showing the current and last billing cycle only.</p>
-      <Card className="p-0 overflow-x-auto mb-6">
-        <table className="table">
-          <thead className="table-head-row">
-            <tr>
-              <th className="table-head-cell">Date</th>
-              <th className="table-head-cell">Student</th>
-              <th className="table-head-cell">Course</th>
-              <th className="table-head-cell">Topic</th>
-              <th className="table-head-cell"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleAttendance.map((a) => (
-              <tr key={a.id} className="table-row">
-                <td className="table-cell">{formatDate(a.date)}</td>
-                <td className="table-cell">{a.student_name}</td>
-                <td className="table-cell">{a.course_name}</td>
-                <td className="table-cell text-text-secondary">{a.topic_covered || '—'}</td>
-                <td className="table-cell text-right whitespace-nowrap">
-                  {a.in_closed_cycle ? (
-                    <span className="text-xs text-text-secondary">Locked</span>
-                  ) : (
-                    <button onClick={() => openDeleteAttendance(a.id)} className="text-xs font-medium text-error hover:underline focus-ring">
-                      Delete
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {visibleAttendance.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No attendance in the current or last billing cycle.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </Card>
-
       <h2 className="text-lg font-semibold text-navy mb-3">Payout history</h2>
-      <Card className="p-0 overflow-x-auto">
+      <Card className="p-0 overflow-x-auto mb-6">
         <table className="table">
           <thead className="table-head-row">
             <tr>
@@ -666,6 +629,44 @@ export default function TrainerDetailPage() {
             ))}
             {payouts.length === 0 && openCycles.length === 0 && (
               <tr><td colSpan={4} className="px-4 py-6 text-center text-text-tertiary">No payouts yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      <h2 className="text-lg font-semibold text-navy mb-1">Recent attendance</h2>
+      <p className="text-xs text-text-tertiary mb-3">Showing the current and last billing cycle only.</p>
+      <Card className="p-0 overflow-x-auto">
+        <table className="table">
+          <thead className="table-head-row">
+            <tr>
+              <th className="table-head-cell">Date</th>
+              <th className="table-head-cell">Student</th>
+              <th className="table-head-cell">Course</th>
+              <th className="table-head-cell">Topic</th>
+              <th className="table-head-cell"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleAttendance.map((a) => (
+              <tr key={a.id} className="table-row">
+                <td className="table-cell">{formatDate(a.date)}</td>
+                <td className="table-cell">{a.student_name}</td>
+                <td className="table-cell">{a.course_name}</td>
+                <td className="table-cell text-text-secondary">{a.topic_covered || '—'}</td>
+                <td className="table-cell text-right whitespace-nowrap">
+                  {a.in_closed_cycle ? (
+                    <span className="text-xs text-text-secondary">Locked</span>
+                  ) : (
+                    <button onClick={() => openDeleteAttendance(a.id)} className="text-xs font-medium text-error hover:underline focus-ring">
+                      Delete
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {visibleAttendance.length === 0 && (
+              <tr><td colSpan={5} className="px-4 py-6 text-center text-text-tertiary">No attendance in the current or last billing cycle.</td></tr>
             )}
           </tbody>
         </table>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiUpload, downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
@@ -139,17 +140,20 @@ export default function CourseMaterialsPage() {
   }
 
   const [deleteTarget, setDeleteTarget] = useState(null)
+  // Separate from `error` (page banner) so a failed delete doesn't also show behind
+  // this confirm dialog in that banner.
+  const [deleteError, setDeleteError] = useState('')
 
   async function handleDelete() {
     const id = deleteTarget
     setBusy(`delete-${id}`)
-    setError('')
+    setDeleteError('')
     try {
       await api(`/api/course-materials/${id}/`, { method: 'DELETE' })
       setDeleteTarget(null)
       await loadMaterials()
     } catch (err) {
-      setError(err.message)
+      setDeleteError(err.message)
     } finally {
       setBusy('')
     }
@@ -182,7 +186,7 @@ export default function CourseMaterialsPage() {
         </button>
       </div>
 
-      {error && !showForm && <p className="text-red-600 text-sm mb-4">{error}</p>}
+      {!showForm && <Alert className="mb-4">{error}</Alert>}
 
       <input
         placeholder="Search by course or file title…"
@@ -228,7 +232,7 @@ export default function CourseMaterialsPage() {
               {form.title.trim() ? `"${form.title.trim()} — <file name>"` : 'after its file'}.
             </p>
           )}
-          {error && <p className="sm:col-span-2 text-red-600 text-xs">{error}</p>}
+          <Alert className="sm:col-span-2">{error}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
             <button type="button" onClick={closeForm} className="text-sm text-gray-500 hover:underline">
               Cancel
@@ -269,7 +273,7 @@ export default function CourseMaterialsPage() {
               className="text-sm"
             />
           </div>
-          {editError && <p className="sm:col-span-2 text-red-600 text-xs">{editError}</p>}
+          <Alert className="sm:col-span-2">{editError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
             <button type="button" onClick={closeEdit} className="text-sm text-gray-500 hover:underline">
               Cancel
@@ -315,7 +319,7 @@ export default function CourseMaterialsPage() {
                     </button>
                     <button
                       disabled={busy === `delete-${m.id}`}
-                      onClick={() => { setDeleteTarget(m.id); setError('') }}
+                      onClick={() => { setDeleteTarget(m.id); setDeleteError('') }}
                       className="text-red-600 hover:underline disabled:opacity-60 focus-ring"
                     >
                       Delete
@@ -335,7 +339,7 @@ export default function CourseMaterialsPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        onClose={() => { setDeleteTarget(null); setError('') }}
+        onClose={() => { setDeleteTarget(null); setDeleteError('') }}
         onConfirm={handleDelete}
         title="Delete material"
         message="Delete this material? This cannot be undone."
@@ -343,7 +347,7 @@ export default function CourseMaterialsPage() {
         busyLabel="Deleting…"
         danger
         busy={busy === `delete-${deleteTarget}`}
-        error={error}
+        error={deleteError}
       />
     </div>
   )

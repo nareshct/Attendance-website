@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { ArchiveStudentModal } from '../../components/ArchiveStudentModal'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -34,6 +35,9 @@ export default function StudentsPage() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState('')
+  // Separate from `error` (page banner: list-load/unarchive failures) so the "Add
+  // student" form's own error doesn't also render behind the modal in that banner.
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Debounced so rapid typing doesn't fire a request per keystroke — the actual search
@@ -90,10 +94,11 @@ export default function StudentsPage() {
     // One row per student — prefer their ongoing enrollment; among enrollments with the
     // same status, the most recently started one wins.
     const current = studentPrimaryEnrollment[e.student]
+    const isCurrent = (s) => s === 'ongoing' || s === 'paused'
     if (
       !current ||
-      (e.status === 'ongoing' && current.status !== 'ongoing') ||
-      (e.status === current.status && e.start_date > current.start_date)
+      (isCurrent(e.status) && !isCurrent(current.status)) ||
+      (isCurrent(e.status) === isCurrent(current.status) && e.start_date > current.start_date)
     ) {
       studentPrimaryEnrollment[e.student] = e
     }
@@ -138,7 +143,7 @@ export default function StudentsPage() {
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
-    setError('')
+    setFormError('')
     try {
       await api('/api/students/', {
         method: 'POST',
@@ -157,7 +162,7 @@ export default function StudentsPage() {
       setShowForm(false)
       await reload()
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -179,12 +184,12 @@ export default function StudentsPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-navy">Students</h1>
-        <Button onClick={() => setShowForm(true)}>+ Add student</Button>
+        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add student</Button>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Add student" maxWidthClass="max-w-2xl">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Add student" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input required maxLength={255} placeholder="Student name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input sm:col-span-2" />
 
@@ -217,9 +222,9 @@ export default function StudentsPage() {
           <p className="sm:col-span-2 text-xs text-text-tertiary -mt-1">
             Course, trainer, schedule, and payment plan are set up next in Enrollments.
           </p>
-          {error && <p className="sm:col-span-2 text-error text-xs">{error}</p>}
+          <Alert className="sm:col-span-2">{formError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>

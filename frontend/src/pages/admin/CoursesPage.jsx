@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
@@ -12,6 +13,9 @@ export default function CoursesPage() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState('')
+  // Separate from `error` (page banner: list-load failures) so the "Add course" form's
+  // own error doesn't also render behind the modal in that banner.
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const [editingCourseId, setEditingCourseId] = useState(null)
@@ -30,7 +34,7 @@ export default function CoursesPage() {
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
-    setError('')
+    setFormError('')
     try {
       await api('/api/courses/', {
         method: 'POST',
@@ -40,7 +44,7 @@ export default function CoursesPage() {
       setShowForm(false)
       await loadCourses()
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -80,19 +84,19 @@ export default function CoursesPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-navy">Courses</h1>
-        <Button onClick={() => setShowForm(true)}>+ Add course</Button>
+        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add course</Button>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Add course">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Add course">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input required placeholder="Course name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" />
           <input required type="number" min="1" placeholder="Total classes" value={form.total_classes} onChange={(e) => setForm({ ...form, total_classes: e.target.value })} className="input" />
           <input type="number" step="0.01" min="0" placeholder="B2C rate per class (₹)" value={form.rate_per_class} onChange={(e) => setForm({ ...form, rate_per_class: e.target.value })} className="input" />
-          {error && <p className="sm:col-span-2 text-error text-xs">{error}</p>}
+          <Alert className="sm:col-span-2">{formError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>
@@ -107,7 +111,7 @@ export default function CoursesPage() {
           <input required placeholder="Course name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="input" />
           <input required type="number" min="1" placeholder="Total classes" value={editForm.total_classes} onChange={(e) => setEditForm({ ...editForm, total_classes: e.target.value })} className="input" />
           <input type="number" step="0.01" min="0" placeholder="B2C rate per class (₹)" value={editForm.rate_per_class} onChange={(e) => setEditForm({ ...editForm, rate_per_class: e.target.value })} className="input" />
-          {editError && <p className="sm:col-span-2 text-error text-xs">{editError}</p>}
+          <Alert className="sm:col-span-2">{editError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeEditCourse}>
               Cancel

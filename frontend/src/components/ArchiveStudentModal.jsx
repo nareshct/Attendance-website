@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert } from './Alert'
 import { Button } from './Button'
 import { Modal } from './Modal'
 import { useApi } from '../hooks/useApi'
@@ -113,7 +114,7 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
 
   return (
     <Modal open={open} onClose={onClose} title={`Archive ${studentName}`} maxWidthClass="max-w-lg">
-      {loadError && <p className="text-error text-sm mb-4">{loadError}</p>}
+      <Alert className="mb-4">{loadError}</Alert>
 
       {!blockers && !loadError && <p className="text-sm text-text-tertiary">Checking for ongoing enrollments…</p>}
 
@@ -171,7 +172,7 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
                         </div>
                       )}
                       <div className="flex items-center justify-between mt-2">
-                        {rowErrors[key] && <p className="text-error text-xs">{rowErrors[key]}</p>}
+                        <Alert>{rowErrors[key]}</Alert>
                         <Button size="sm" disabled={busyKey === key} onClick={() => handleWithdraw(e.id)} className="ml-auto">
                           {busyKey === key ? 'Withdrawing…' : 'Withdraw'}
                         </Button>
@@ -215,7 +216,7 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
                         />
                       </div>
                       <div className="flex items-center justify-between mt-2">
-                        {rowErrors[key] && <p className="text-error text-xs">{rowErrors[key]}</p>}
+                        <Alert>{rowErrors[key]}</Alert>
                         <Button size="sm" disabled={busyKey === key} onClick={() => handleBatchWithdraw(be.id)} className="ml-auto">
                           {busyKey === key ? 'Withdrawing…' : 'Withdraw'}
                         </Button>
@@ -245,7 +246,7 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
         </div>
       )}
 
-      {archiveError && <p className="text-error text-sm mt-4">{archiveError}</p>}
+      <Alert className="mt-4">{archiveError}</Alert>
 
       <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
         <Button type="button" variant="ghost" onClick={onClose}>

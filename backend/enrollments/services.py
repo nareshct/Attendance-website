@@ -1,11 +1,37 @@
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from audit.services import log_action
 
-from .models import PLAN_SCHEDULES, Enrollment, PaymentInstallment, PaymentPlan, SubstituteAssignment
+from .models import (
+    DAYS_OF_WEEK,
+    PLAN_SCHEDULES,
+    Enrollment,
+    EnrollmentPause,
+    PaymentInstallment,
+    PaymentPlan,
+    SubstituteAssignment,
+)
+
+DAY_LABELS = {'MON': 'Mon', 'TUE': 'Tue', 'WED': 'Wed', 'THU': 'Thu', 'FRI': 'Fri', 'SAT': 'Sat', 'SUN': 'Sun'}
+
+
+def format_schedule(class_time, class_days):
+    """'Mon, Tue, Wed · 3:00 AM' — mirrors formatDays()/formatTime() in
+    frontend/src/utils/schedule.js. Used to make schedule-conflict messages
+    name the actual clashing slot instead of just saying "at that time".
+    """
+    days = (class_days or '').split(',')
+    day_label = ', '.join(DAY_LABELS[d] for d in DAYS_OF_WEEK if d in days)
+    if not class_time:
+        return day_label
+    period = 'PM' if class_time.hour >= 12 else 'AM'
+    hour12 = class_time.hour % 12 or 12
+    time_label = f'{hour12}:{class_time.minute:02d} {period}'
+    return f'{day_label} · {time_label}' if day_label else time_label
 
 
 def total_amount_for_discount(course, classes_total, discount_percent):
@@ -159,6 +185,79 @@ def sync_enrollment_status_after_classes_total_change(enrollment, old_classes_to
             f'{enrollment.student.name} — {enrollment.course.name}',
             f'{old_status} → {enrollment.status} (classes_total {old_classes_total} → {new_classes_total})',
         )
+
+
+def pause_enrollment(enrollment, start_date, reason, user):
+    """Put an ongoing enrollment on hold from `start_date` onward — see
+    EnrollmentPause and enrollment_blocked_for_date() below. Only valid from
+    'ongoing', mirroring the withdraw/transfer guards in EnrollmentViewSet.
+    """
+    if enrollment.status != 'ongoing':
+        raise ValidationError('Only an ongoing enrollment can be paused.')
+    if start_date < enrollment.start_date:
+        raise ValidationError(f"Pause date can't be before the enrollment's start date ({enrollment.start_date}).")
+
+    EnrollmentPause.objects.create(enrollment=enrollment, start_date=start_date, reason=reason, created_by=user)
+    enrollment.status = 'paused'
+    enrollment.save(update_fields=['status'])
+    log_action(
+        user, 'enrollment_pause', f'{enrollment.student.name} — {enrollment.course.name}',
+        f'from {start_date}' + (f' — {reason}' if reason else ''),
+    )
+    return enrollment
+
+
+def resume_enrollment(enrollment, resume_date, user):
+    """Close the enrollment's open pause as of `resume_date` and put it back
+    to 'ongoing' — see EnrollmentPause. `resume_date` itself becomes
+    markable again; everything before it in the pause window stays blocked
+    forever (see enrollment_blocked_for_date()). Re-runs
+    sync_completion_status() immediately after so an enrollment that was
+    already at/past its class count when paused lands on 'completed' rather
+    than incorrectly reopening to 'ongoing'.
+    """
+    if enrollment.status != 'paused':
+        raise ValidationError('Only a paused enrollment can be resumed.')
+    pause = enrollment.pauses.filter(end_date__isnull=True).order_by('-start_date').first()
+    if pause is None:
+        raise ValidationError('No open pause found for this enrollment.')
+    if resume_date < pause.start_date:
+        raise ValidationError(f"Resume date can't be before the pause started ({pause.start_date}).")
+
+    # A paused enrollment doesn't occupy the trainer's schedule slot (see
+    # find_schedule_conflict — it only checks status='ongoing'), so something else
+    # may have been booked into this exact time/day since it was paused. Block the
+    # resume rather than silently double-booking the trainer — same check and
+    # exclude_enrollment_id pattern as EnrollmentViewSet.transfer/.assign_substitute.
+    conflict = find_schedule_conflict(
+        enrollment.trainer, enrollment.class_time, enrollment.class_days, exclude_enrollment_id=enrollment.id,
+    )
+    if conflict is not None:
+        raise ValidationError(
+            f'{enrollment.trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} '
+            f'— {conflict.student.name} ({conflict.course.name}). Resolve that conflict before resuming this enrollment.'
+        )
+
+    pause.end_date = resume_date
+    pause.save(update_fields=['end_date'])
+    enrollment.status = 'ongoing'
+    enrollment.save(update_fields=['status'])
+    enrollment.sync_completion_status()
+    log_action(user, 'enrollment_resume', f'{enrollment.student.name} — {enrollment.course.name}', f'from {resume_date}')
+    return enrollment
+
+
+def enrollment_blocked_for_date(enrollment, attendance_date):
+    """Whether `attendance_date` falls inside any of this enrollment's pause
+    windows — [start_date, end_date), or [start_date, +inf) while still open
+    (end_date is None). Used by AttendanceSerializer.validate() so a pause
+    blocks marking attendance from its start date onward while still
+    allowing a backfilled date from before the pause, and keeps a closed
+    pause window blocked forever even after the enrollment has resumed.
+    """
+    return enrollment.pauses.filter(start_date__lte=attendance_date).filter(
+        Q(end_date__isnull=True) | Q(end_date__gt=attendance_date)
+    ).exists()
 
 
 def trainer_payment_gate(enrollment):

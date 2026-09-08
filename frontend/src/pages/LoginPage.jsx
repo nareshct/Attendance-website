@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { requestPasswordReset } from '../api/client'
+import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { useAuth } from '../hooks/useAuth'
 import { roleHome } from '../utils/roleHome'
@@ -78,7 +79,7 @@ export default function LoginPage() {
               />
             </div>
 
-            {resetError && <p className="text-sm text-error">{resetError}</p>}
+            <Alert>{resetError}</Alert>
             {resetMessage && <p className="text-sm text-success">{resetMessage}</p>}
 
             <Button type="submit" disabled={resetSubmitting} className="w-full">
@@ -165,7 +166,7 @@ export default function LoginPage() {
             </button>
           </div>
 
-          {error && <p className="text-sm text-error">{error}</p>}
+          <Alert>{error}</Alert>
 
           <Button type="submit" disabled={submitting} className="w-full">
             {submitting ? 'Signing in…' : 'Sign in'}

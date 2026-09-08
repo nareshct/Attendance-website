@@ -38,6 +38,22 @@ function unwrapPaginated(data) {
   return data
 }
 
+// DRF's exception handler serializes a plain-string ValidationError (raised outside a
+// serializer's own field validation, e.g. `raise ValidationError('message')` in a
+// viewset action) as a bare JSON array — `["message"]` — not `{detail: "message"}`.
+// Without this array check, that fell through to the generic object branch below,
+// which treats the array's own index as a field name and produces "0: message".
+function parseErrorDetail(data, fallback) {
+  if (data.detail) return data.detail
+  if (Array.isArray(data)) return data[0]
+  if (typeof data === 'object' && data !== null) {
+    const firstKey = Object.keys(data)[0]
+    const firstVal = data[firstKey]
+    return firstKey ? `${firstKey}: ${Array.isArray(firstVal) ? firstVal[0] : firstVal}` : JSON.stringify(data)
+  }
+  return fallback
+}
+
 export async function apiRequest(path, { method = 'GET', body, token, raw = false } = {}) {
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Token ${token}`
@@ -51,14 +67,7 @@ export async function apiRequest(path, { method = 'GET', body, token, raw = fals
   if (!response.ok) {
     let detail = response.statusText
     try {
-      const data = await response.json()
-      if (data.detail) {
-        detail = data.detail
-      } else if (typeof data === 'object' && data !== null) {
-        const firstKey = Object.keys(data)[0]
-        const firstVal = data[firstKey]
-        detail = firstKey ? `${firstKey}: ${Array.isArray(firstVal) ? firstVal[0] : firstVal}` : JSON.stringify(data)
-      }
+      detail = parseErrorDetail(await response.json(), detail)
     } catch {
       // response body wasn't JSON — fall back to statusText
     }
@@ -103,14 +112,7 @@ export async function apiUpload(path, formData, token, method = 'POST') {
   if (!response.ok) {
     let detail = response.statusText
     try {
-      const data = await response.json()
-      if (data.detail) {
-        detail = data.detail
-      } else if (typeof data === 'object' && data !== null) {
-        const firstKey = Object.keys(data)[0]
-        const firstVal = data[firstKey]
-        detail = firstKey ? `${firstKey}: ${Array.isArray(firstVal) ? firstVal[0] : firstVal}` : JSON.stringify(data)
-      }
+      detail = parseErrorDetail(await response.json(), detail)
     } catch {
       // response body wasn't JSON — fall back to statusText
     }

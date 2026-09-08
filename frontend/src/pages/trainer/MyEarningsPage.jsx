@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card, StatCard } from '../../components/Card'
 import { useAuth } from '../../hooks/useAuth'
@@ -152,7 +153,7 @@ export default function MyEarningsPage() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">My Earnings</h1>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <StatCard

@@ -38,12 +38,12 @@ class StudentSerializer(serializers.ModelSerializer):
             changing_client = 'client' in attrs and attrs['client'] != self.instance.client
             if changing_source_type or changing_client:
                 has_active_enrollment = (
-                    self.instance.enrollments.filter(status='ongoing').exists()
+                    self.instance.enrollments.filter(status__in=['ongoing', 'paused']).exists()
                     or self.instance.batch_enrollments.filter(status='active').exists()
                 )
                 if has_active_enrollment:
                     raise serializers.ValidationError(
-                        "This student has an ongoing enrollment or active batch — billing for it assumes "
+                        "This student has an ongoing/paused enrollment or active batch — billing for it assumes "
                         "today's source type/client. Withdraw or complete it first before changing source type "
                         'or client.'
                     )

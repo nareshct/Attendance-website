@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { changePassword, getMe, updateEmail } from '../api/client'
+import { Alert } from '../components/Alert'
 import { Card } from '../components/Card'
 import { useAuth } from '../hooks/useAuth'
 
@@ -80,7 +81,7 @@ export default function ChangePasswordPage() {
             onChange={(e) => setEmail(e.target.value)}
             className="input"
           />
-          {emailError && <p className="text-sm text-red-600">{emailError}</p>}
+          <Alert>{emailError}</Alert>
           {emailSuccess && <p className="text-sm text-brand-green">Email saved.</p>}
           <button
             disabled={savingEmail}
@@ -129,7 +130,7 @@ export default function ChangePasswordPage() {
             />
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          <Alert>{error}</Alert>
           {success && <p className="text-sm text-brand-green">Password changed successfully.</p>}
 
           <button

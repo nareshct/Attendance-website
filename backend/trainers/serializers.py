@@ -42,7 +42,7 @@ class TrainerSerializer(serializers.ModelSerializer):
     def get_active_student_count(self, obj):
         if isinstance(getattr(obj, 'active_student_count', None), int):
             return obj.active_student_count
-        return obj.enrollments.filter(status='ongoing').count()
+        return obj.enrollments.filter(status__in=['ongoing', 'paused']).count()
 
     def get_payout_pending(self, obj):
         """Unpaid closed-cycle payouts only — deliberately excludes the live, still-open

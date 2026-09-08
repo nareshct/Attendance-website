@@ -9,6 +9,7 @@ from billing.services import get_or_create_cycle
 from clients.models import Client
 from courses.models import Course
 from enrollments.models import Enrollment, SubstituteAssignment
+from enrollments.services import pause_enrollment, resume_enrollment
 from students.models import Student
 from trainers.models import Trainer
 
@@ -513,3 +514,59 @@ class SubstituteTrainerHistoryAccessTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         results = response.data['results'] if isinstance(response.data, dict) else response.data
         self.assertEqual(len(results), 1)
+
+
+class PauseWindowBlocksAttendanceTests(APITestCase):
+    """A pause blocks marking attendance from its start date onward (still
+    open, or closed by a later resume) — but a date from before the pause
+    started can still be backfilled, and a date on/after the resume date is
+    markable again. See enrollment_blocked_for_date() /
+    AttendanceSerializer.validate().
+    """
+
+    def setUp(self):
+        self.trainer = _make_trainer('trainer_pause_attendance', Decimal('100'))
+        course = Course.objects.create(name='Course', total_classes=24, rate_per_class=Decimal('300'))
+        student = Student.objects.create(name='Kid', grade='5', source_type='B2C')
+        self.enrollment = Enrollment.objects.create(
+            student=student, course=course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='10:00', class_days='MON',
+        )
+        admin = _make_user('admin_pause_attendance', is_staff=True)
+        self.admin = admin
+
+        class FakeRequest:
+            user = self.trainer.user
+
+        self.FakeRequest = FakeRequest
+
+    def _serializer(self, date):
+        from .serializers import AttendanceSerializer
+
+        data = {'enrollment': self.enrollment.id, 'date': date, 'topic_covered': 'x', 'status': 'present'}
+        return AttendanceSerializer(data=data, context={'request': self.FakeRequest()})
+
+    def test_backfilling_a_date_before_the_pause_is_allowed(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        serializer = self._serializer('2026-09-04')
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_date_on_or_after_the_pause_start_is_blocked_while_still_paused(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        serializer = self._serializer('2026-09-05')
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('non_field_errors', serializer.errors)
+
+    def test_date_before_resume_stays_blocked_even_after_resuming(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        serializer = self._serializer('2026-09-10')
+        self.assertFalse(serializer.is_valid())
+
+    def test_date_on_or_after_resume_is_allowed(self):
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        serializer = self._serializer('2026-09-20')
+        self.assertTrue(serializer.is_valid(), serializer.errors)

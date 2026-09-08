@@ -14,14 +14,21 @@ DAYS_OF_WEEK = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 class Enrollment(models.Model):
     STATUS_CHOICES = [
         ('ongoing', 'Ongoing'),
+        ('paused', 'Paused'),
         ('completed', 'Completed'),
         ('withdrawn', 'Withdrawn'),
+    ]
+
+    TYPE_CHOICES = [
+        ('regular', 'Regular'),
+        ('trial', 'Trial'),
     ]
 
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='enrollments')
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='enrollments')
     trainer = models.ForeignKey(Trainer, on_delete=models.CASCADE, related_name='enrollments')
     batch_number = models.IntegerField(default=1)
+    enrollment_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='regular')
     classes_completed = models.IntegerField(default=0, validators=[MinValueValidator(0)])
     classes_total = models.IntegerField(default=24, validators=[MinValueValidator(1)])
     start_date = models.DateField()
@@ -55,7 +62,10 @@ class Enrollment(models.Model):
 
     def sync_completion_status(self):
         """Flip status between 'ongoing' and 'completed' to match classes_completed vs
-        classes_total. Never touches a withdrawn enrollment — withdrawal is terminal.
+        classes_total. Never touches a withdrawn enrollment — withdrawal is terminal —
+        nor a paused one, which is only ever moved by resume_enrollment() (see
+        enrollments/services.py, which calls this right after resuming so an
+        already-finished enrollment lands on 'completed' instead of 'ongoing').
 
         Shared by both sides of that comparison changing: classes_completed (see
         attendance/views.py's perform_create/perform_destroy and
@@ -66,7 +76,7 @@ class Enrollment(models.Model):
 
         Returns the enrollment's previous status if it changed, else None.
         """
-        if self.status == 'withdrawn':
+        if self.status in ('withdrawn', 'paused'):
             return None
         if self.classes_completed >= self.classes_total and self.status != 'completed':
             old_status = self.status
@@ -112,6 +122,36 @@ class SubstituteAssignment(models.Model):
 
     def __str__(self):
         return f'{self.substitute_trainer.name} covering {self.enrollment} ({self.start_date}..{self.end_date})'
+
+
+class EnrollmentPause(models.Model):
+    """One pause period for an Enrollment. Attendance is blocked for any date
+    in [start_date, end_date) — see enrollments.services.enrollment_blocked_for_date(),
+    used by AttendanceSerializer.validate(). `end_date` is null while the
+    enrollment is still paused (blocks forever going forward until resumed);
+    resume_enrollment() sets it to the resume date, after which that specific
+    window stays permanently blocked even though the enrollment itself is
+    ongoing again — the paused days never happened, so they can't be
+    backfilled later either.
+
+    Only one open pause (end_date=None) can exist per enrollment at a time —
+    enforced by pause_enrollment() only firing from status='ongoing', not by
+    a DB constraint.
+    """
+
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name='pauses')
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=255, blank=True, default='')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-start_date']
+
+    def __str__(self):
+        end = self.end_date or 'ongoing'
+        return f'{self.enrollment} paused {self.start_date}..{end}'
 
 
 # due_at_classes milestones for each plan's installments after the first payment (which

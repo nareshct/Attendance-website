@@ -17,7 +17,7 @@ def get_archive_blockers(trainer):
     from enrollments.models import Enrollment, SubstituteAssignment
 
     ongoing_enrollments = Enrollment.objects.filter(
-        trainer=trainer, status='ongoing',
+        trainer=trainer, status__in=['ongoing', 'paused'],
     ).select_related('student', 'course').order_by('student__name')
 
     batch_ids = batch_ids_for_trainer(trainer.name)
@@ -76,6 +76,7 @@ def get_archive_blockers(trainer):
                 'course_name': e.course.name,
                 'class_time': e.class_time,
                 'class_days': e.class_days,
+                'status': e.status,
             }
             for e in ongoing_enrollments
         ],

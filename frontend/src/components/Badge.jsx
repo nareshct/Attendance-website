@@ -16,6 +16,8 @@ const STYLES = {
   pending: 'bg-warning-tint text-warning border-warning-tint-border',
   incomplete: 'bg-warning-tint text-warning border-warning-tint-border',
   open: 'bg-warning-tint text-warning border-warning-tint-border',
+  paused: 'bg-warning-tint text-warning border-warning-tint-border',
+  trial: 'bg-info-tint text-info border-info-tint-border',
 }
 
 // Statuses with no real "in-progress/health" meaning read better as a

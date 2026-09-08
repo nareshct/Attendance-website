@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -133,7 +134,7 @@ export default function TrainerBatchesPage() {
         Group classes you're listed as a trainer on — log a session after each class and check your payout status.
       </p>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="space-y-4">
         {batches.map((b) => (
@@ -222,7 +223,7 @@ export default function TrainerBatchesPage() {
             <input required type="date" value={sessionForm.date} onChange={(e) => setSessionForm({ ...sessionForm, date: e.target.value })} className="input" />
             <input placeholder="Topic covered (optional)" value={sessionForm.topic_covered} onChange={(e) => setSessionForm({ ...sessionForm, topic_covered: e.target.value })} className="input" />
             <input placeholder="Recording link (Google Drive, optional)" value={sessionForm.recording_link} onChange={(e) => setSessionForm({ ...sessionForm, recording_link: e.target.value })} className="input" />
-            {logError && <p className="text-error text-xs">{logError}</p>}
+            <Alert>{logError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={() => setLogTarget(null)}>
                 Cancel
@@ -242,7 +243,7 @@ export default function TrainerBatchesPage() {
             <input required type="date" value={editForm.date} onChange={(e) => setEditForm({ ...editForm, date: e.target.value })} className="input" />
             <input placeholder="Topic covered (optional)" value={editForm.topic_covered} onChange={(e) => setEditForm({ ...editForm, topic_covered: e.target.value })} className="input" />
             <input placeholder="Recording link (Google Drive, optional)" value={editForm.recording_link} onChange={(e) => setEditForm({ ...editForm, recording_link: e.target.value })} className="input" />
-            {editError && <p className="text-error text-xs">{editError}</p>}
+            <Alert>{editError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>
                 Cancel

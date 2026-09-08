@@ -6,6 +6,7 @@ import { useApi } from '../hooks/useApi'
 import { usePickerSearch } from '../hooks/usePickerSearch'
 import { formatDate, formatWeekday } from '../utils/date'
 import { formatDays, formatTime } from '../utils/schedule'
+import { Alert } from './Alert'
 import { Badge } from './Badge'
 import { Button } from './Button'
 import { Card } from './Card'
@@ -293,7 +294,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
     })
   }
 
-  if (error && !profile) return <p className="text-error text-sm">{error}</p>
+  if (error && !profile) return <Alert>{error}</Alert>
   if (!profile) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   const transferTarget = profile.enrollments.find((en) => en.id === transferId)
@@ -317,7 +318,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
         </div>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       {allowEdit && (
         <Modal open={showParentLink} onClose={toggleParentLink} title="Parent share link">
@@ -350,7 +351,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
               </div>
             </div>
           ) : null}
-          {parentLinkError && <p className="text-error text-xs mt-2">{parentLinkError}</p>}
+          <Alert className="mt-2">{parentLinkError}</Alert>
         </Modal>
       )}
 
@@ -434,7 +435,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 <input maxLength={255} value={profileForm?.place ?? ''} onChange={(e) => setProfileForm({ ...profileForm, place: e.target.value })} className="input" />
               </div>
             </div>
-            {profileError && <p className="text-error text-xs">{profileError}</p>}
+            <Alert>{profileError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={closeEditProfile}>
                 Cancel
@@ -462,7 +463,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 onChange={setTransferTrainer}
                 loadOptions={(q) => pickerSearch.trainers(q).then((ts) => ts.filter((t) => t.id !== transferTarget.trainer))}
               />
-              {transferError && <p className="text-error text-xs">{transferError}</p>}
+              <Alert>{transferError}</Alert>
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="ghost" onClick={closeTransfer}>
                   Cancel
@@ -482,8 +483,8 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Enrollments</h2>
-      {downloadReportError && <p className="text-error text-xs mb-3">{downloadReportError}</p>}
-      {downloadCertificateError && <p className="text-error text-xs mb-3">{downloadCertificateError}</p>}
+      <Alert className="mb-3">{downloadReportError}</Alert>
+      <Alert className="mb-3">{downloadCertificateError}</Alert>
       <div className="space-y-3">
         {profile.enrollments.map((e) => (
           <Card key={e.id}>
@@ -659,7 +660,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                     ))}
                   </tbody>
                 </table>
-                {markPaidError && <p className="text-error text-xs mt-2">{markPaidError}</p>}
+                <Alert className="mt-2">{markPaidError}</Alert>
               </div>
             )}
           </Card>

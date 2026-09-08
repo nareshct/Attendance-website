@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { formatDateTime } from '../../utils/date'
@@ -85,7 +86,7 @@ export default function ActivityLogPage() {
         A trail of sensitive actions — payments, transfers, and deletions — showing who did what and when.
       </p>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">

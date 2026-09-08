@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { confirmPasswordReset } from '../api/client'
+import { Alert } from '../components/Alert'
 
 export default function ResetPasswordPage() {
   const { uid, token } = useParams()
@@ -80,7 +81,7 @@ export default function ResetPasswordPage() {
                 />
               </div>
 
-              {error && <p className="text-sm text-red-600">{error}</p>}
+              <Alert>{error}</Alert>
 
               <button
                 type="submit"

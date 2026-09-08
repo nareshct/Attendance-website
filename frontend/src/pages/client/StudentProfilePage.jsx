@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { useAuth } from '../../hooks/useAuth'
@@ -60,7 +61,7 @@ export default function StudentProfilePage() {
     }
   }
 
-  if (error && !profile) return <p className="text-error text-sm">{error}</p>
+  if (error && !profile) return <Alert>{error}</Alert>
   if (!profile) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   return (
@@ -80,8 +81,8 @@ export default function StudentProfilePage() {
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Enrollments</h2>
-      {downloadReportError && <p className="text-error text-xs mb-3">{downloadReportError}</p>}
-      {downloadCertificateError && <p className="text-error text-xs mb-3">{downloadCertificateError}</p>}
+      <Alert className="mb-3">{downloadReportError}</Alert>
+      <Alert className="mb-3">{downloadCertificateError}</Alert>
       <div className="space-y-3 mb-8">
         {profile.enrollments.map((e) => (
           <Card key={e.id}>

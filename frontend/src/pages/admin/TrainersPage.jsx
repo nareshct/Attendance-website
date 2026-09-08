@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -19,6 +20,9 @@ export default function TrainersPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [rates, setRates] = useState([])
   const [error, setError] = useState('')
+  // Separate from `error` (page banner: list-load failures) so the onboarding form's
+  // own error doesn't also render behind the modal in that banner.
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // Debounced so rapid typing doesn't fire a request per keystroke — the actual search
@@ -58,7 +62,7 @@ export default function TrainersPage() {
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
-    setError('')
+    setFormError('')
     try {
       const validRates = rates
         .filter((r) => r.course && r.rate_per_class)
@@ -69,7 +73,7 @@ export default function TrainersPage() {
       setShowForm(false)
       await loadTrainers()
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -91,12 +95,12 @@ export default function TrainersPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-navy">Trainers</h1>
-        <Button onClick={() => setShowForm(true)}>+ Onboard trainer</Button>
+        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Onboard trainer</Button>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Onboard trainer" maxWidthClass="max-w-2xl">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Onboard trainer" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input required placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" />
@@ -158,9 +162,9 @@ export default function TrainersPage() {
             </button>
           </div>
 
-          {error && <p className="text-error text-xs">{error}</p>}
+          <Alert>{formError}</Alert>
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>

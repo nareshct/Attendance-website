@@ -136,7 +136,10 @@ class StudentViewSet(ModelViewSet):
         lists installments on a non-ongoing (already completed) enrollment — nothing
         left to withdraw would resolve them."""
         student = self.get_object()
-        ongoing_enrollments = student.enrollments.filter(status='ongoing').select_related('course', 'trainer').order_by('course__name')
+        ongoing_enrollments = (
+            student.enrollments.filter(status__in=['ongoing', 'paused'])
+            .select_related('course', 'trainer').order_by('course__name')
+        )
         active_batch_enrollments = (
             student.batch_enrollments.filter(status='active').select_related('batch__course').order_by('batch__name')
         )
@@ -150,6 +153,7 @@ class StudentViewSet(ModelViewSet):
                     'course_name': e.course.name,
                     'trainer_name': e.trainer.name,
                     'batch_number': e.batch_number,
+                    'status': e.status,
                 }
                 for e in ongoing_enrollments
             ],
@@ -176,9 +180,9 @@ class StudentViewSet(ModelViewSet):
     @action(detail=True, methods=['post'])
     def archive(self, request, pk=None):
         student = self.get_object()
-        if student.enrollments.filter(status='ongoing').exists():
+        if student.enrollments.filter(status__in=['ongoing', 'paused']).exists():
             return Response(
-                {'detail': 'This student still has ongoing batches — withdraw them first.'}, status=400,
+                {'detail': 'This student still has ongoing or paused batches — withdraw them first.'}, status=400,
             )
         if student.batch_enrollments.filter(status='active').exists():
             return Response(

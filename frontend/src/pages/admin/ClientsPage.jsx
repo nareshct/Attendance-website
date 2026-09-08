@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiUpload } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { ArchiveClientModal } from '../../components/ArchiveClientModal'
 import { Button } from '../../components/Button'
 import { Card, StatCard } from '../../components/Card'
@@ -21,6 +22,9 @@ export default function ClientsPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [logoFile, setLogoFile] = useState(null)
   const [error, setError] = useState('')
+  // Separate from `error` (page banner: list/summary load failures) so the "Add
+  // client" form's own error doesn't also render behind the modal in that banner.
+  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // ClientViewSet has no server-side search, so — same trade-off documented in
@@ -43,7 +47,7 @@ export default function ClientsPage() {
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
-    setError('')
+    setFormError('')
     try {
       const data = new FormData()
       Object.entries(form).forEach(([key, value]) => data.append(key, value))
@@ -55,7 +59,7 @@ export default function ClientsPage() {
       await loadClients()
       await loadSummary()
     } catch (err) {
-      setError(err.message)
+      setFormError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -89,10 +93,10 @@ export default function ClientsPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-navy">Clients (B2B)</h1>
-        <Button onClick={() => setShowForm(true)}>+ Add client</Button>
+        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add client</Button>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard label="Total pending" value={summary ? `₹${summary.total_pending_amount}` : '…'} accentClass="text-warning" />
@@ -100,7 +104,7 @@ export default function ClientsPage() {
         <StatCard label="Total classes taken" value={summary ? summary.total_classes : '…'} accentClass="text-navy" />
       </div>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Add client" maxWidthClass="max-w-2xl">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Add client" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input required placeholder="Company name" value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} className="input" />
           <input required placeholder="Contact phone" value={form.contact_phone} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} className="input" />
@@ -111,9 +115,9 @@ export default function ClientsPage() {
             <label className="block text-xs text-text-secondary mb-1">Logo (optional)</label>
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setLogoFile(e.target.files[0] || null)} className="input" />
           </div>
-          {error && <p className="sm:col-span-3 text-error text-xs">{error}</p>}
+          <Alert className="sm:col-span-3">{formError}</Alert>
           <div className="sm:col-span-3 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>

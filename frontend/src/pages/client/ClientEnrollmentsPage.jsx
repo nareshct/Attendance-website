@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -48,7 +49,7 @@ export default function ClientEnrollmentsPage() {
           className="input max-w-sm"
         />
         <div className="flex gap-2 shrink-0">
-          {['ongoing', 'completed', 'withdrawn'].map((t) => (
+          {['ongoing', 'paused', 'completed', 'withdrawn'].map((t) => (
             <Button key={t} variant={statusTab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setStatusTab(t)}>
               {t}
             </Button>
@@ -56,7 +57,7 @@ export default function ClientEnrollmentsPage() {
         </div>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiUpload, downloadFile } from '../../api/client'
 import { ActiveStudentsModal } from '../../components/ActiveStudentsModal'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -115,10 +116,11 @@ export default function ClientDetailPage() {
   const studentPrimaryEnrollment = {}
   for (const e of enrollments) {
     const current = studentPrimaryEnrollment[e.student]
+    const isCurrent = (s) => s === 'ongoing' || s === 'paused'
     if (
       !current ||
-      (e.status === 'ongoing' && current.status !== 'ongoing') ||
-      (e.status === current.status && e.start_date > current.start_date)
+      (isCurrent(e.status) && !isCurrent(current.status)) ||
+      (isCurrent(e.status) === isCurrent(current.status) && e.start_date > current.start_date)
     ) {
       studentPrimaryEnrollment[e.student] = e
     }
@@ -370,12 +372,12 @@ export default function ClientDetailPage() {
     }
   }
 
-  if (error && !client) return <p className="text-error text-sm">{error}</p>
+  if (error && !client) return <Alert>{error}</Alert>
   if (!client) return <p className="text-text-tertiary text-sm">Loading…</p>
 
   const ratedCourseIds = new Set(client.course_rates.map((r) => r.course))
   const availableCourses = courses.filter((c) => !ratedCourseIds.has(c.id))
-  const ongoingEnrollments = enrollments.filter((e) => e.status === 'ongoing')
+  const ongoingEnrollments = enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused')
 
   return (
     <div>
@@ -392,7 +394,7 @@ export default function ClientDetailPage() {
         {!editingProfile && <Button variant="success" onClick={openEditProfile}>Edit details</Button>}
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
@@ -493,7 +495,7 @@ export default function ClientDetailPage() {
                   onChange={(e) => setResetForm({ ...resetForm, confirm_password: e.target.value })}
                   className="input"
                 />
-                {resetError && <p className="text-xs text-error">{resetError}</p>}
+                <Alert>{resetError}</Alert>
                 {resetSuccess && <p className="text-xs text-success">Password reset successfully.</p>}
                 <Button disabled={resetting} type="submit">
                   {resetting ? 'Saving…' : 'Save new password'}
@@ -560,7 +562,7 @@ export default function ClientDetailPage() {
               />
             </div>
           </div>
-          {profileError && <p className="sm:col-span-3 text-error text-xs">{profileError}</p>}
+          <Alert className="sm:col-span-3">{profileError}</Alert>
           <div className="sm:col-span-3 flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeEditProfile}>
               Cancel
@@ -594,7 +596,7 @@ export default function ClientDetailPage() {
               <input placeholder="Role (e.g. Billing)" value={contactForm.role} onChange={(e) => setContactForm({ ...contactForm, role: e.target.value })} className="input" />
               <input placeholder="Phone" value={contactForm.phone} onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })} className="input" />
               <input placeholder="Email" value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} className="input" />
-              {contactError && <p className="sm:col-span-4 text-error text-xs">{contactError}</p>}
+              <Alert className="sm:col-span-4">{contactError}</Alert>
               <Button disabled={savingContact} type="submit" variant="success" className="sm:col-span-4">
                 {savingContact ? 'Saving…' : editingContactId ? 'Update contact' : 'Save contact'}
               </Button>
@@ -659,7 +661,7 @@ export default function ClientDetailPage() {
               <Button disabled={submitting} type="submit" variant="success">
                 {submitting ? 'Saving…' : 'Save rate'}
               </Button>
-              {rateError && <p className="sm:col-span-3 text-error text-xs">{rateError}</p>}
+              <Alert className="sm:col-span-3">{rateError}</Alert>
             </form>
           )}
 
@@ -708,7 +710,7 @@ export default function ClientDetailPage() {
                 onChange={(e) => setEditingRateAmount(e.target.value)}
                 className="input"
               />
-              {rateError && <p className="text-error text-xs">{rateError}</p>}
+              <Alert>{rateError}</Alert>
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="ghost" onClick={() => setEditingRateId(null)}>
                   Cancel
@@ -742,7 +744,7 @@ export default function ClientDetailPage() {
             onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
             className="input"
           />
-          {loginError && <p className="text-xs text-error">{loginError}</p>}
+          <Alert>{loginError}</Alert>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="ghost" onClick={closeLoginForm}>
               Cancel
@@ -755,7 +757,7 @@ export default function ClientDetailPage() {
       </Modal>
 
       {client.rate_per_class == null && (
-        <p className="text-sm text-warning mb-3">Set a rate per class above to calculate billing and earnings for this client.</p>
+        <Alert variant="warning" className="mb-3">Set a rate per class above to calculate billing and earnings for this client.</Alert>
       )}
       {history.length > 1 && (
         <Card className="mb-6">

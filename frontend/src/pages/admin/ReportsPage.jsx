@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useAuth } from '../../hooks/useAuth'
@@ -54,7 +55,7 @@ export default function ReportsPage() {
       <h1 className="text-2xl font-semibold text-navy mb-2">Reports</h1>
       <p className="text-sm text-gray-500 mb-6">Export CSV reports for payouts, attendance, or a B2B client.</p>
 
-      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>

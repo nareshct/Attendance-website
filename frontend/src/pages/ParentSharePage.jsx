@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { downloadFile, getParentView } from '../api/client'
+import { Alert } from '../components/Alert'
 import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { formatDate, formatWeekday } from '../utils/date'
@@ -46,7 +47,7 @@ export default function ParentSharePage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
         <Card className="max-w-sm text-center">
-          <p className="text-error text-sm">{error}</p>
+          <Alert>{error}</Alert>
         </Card>
       </div>
     )
@@ -66,7 +67,7 @@ export default function ParentSharePage() {
         <h1 className="text-2xl font-semibold text-navy mb-1">{profile.name}</h1>
         <p className="text-sm text-text-secondary mb-6">Std {profile.grade} · {profile.student_id}</p>
 
-        {downloadError && <p className="text-error text-sm mb-4">{downloadError}</p>}
+        <Alert className="mb-4">{downloadError}</Alert>
 
         {profile.enrollments.map((e) => (
           <Card key={e.id} className="mb-6">

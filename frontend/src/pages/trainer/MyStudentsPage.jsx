@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -25,7 +26,7 @@ export default function MyStudentsPage() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">My Students</h1>
 
-      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="flex items-center justify-between gap-3 mb-4">
         <input
@@ -35,7 +36,7 @@ export default function MyStudentsPage() {
           className="input max-w-sm"
         />
         <div className="flex gap-2 shrink-0">
-          {['ongoing', 'completed'].map((t) => (
+          {['ongoing', 'paused', 'completed'].map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -58,7 +59,7 @@ export default function MyStudentsPage() {
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Batch</th>
               <th className="table-head-cell">Progress</th>
-              {tab === 'ongoing' && <th className="table-head-cell">Status</th>}
+              {(tab === 'ongoing' || tab === 'paused') && <th className="table-head-cell">Status</th>}
             </tr>
           </thead>
           <tbody>
@@ -66,7 +67,7 @@ export default function MyStudentsPage() {
               <tr key={e.id} className="table-row">
                 {tab === 'completed' && <td className="table-cell text-gray-400">{i + 1}</td>}
                 <td className="table-cell">
-                  {tab === 'ongoing' ? (
+                  {(tab === 'ongoing' || tab === 'paused') ? (
                     <>
                       <Link to={`/trainer/students/${e.student}`} className="text-brand-blue hover:underline focus-ring">{e.student_name}</Link>
                       {e.covering_for && (
@@ -80,7 +81,7 @@ export default function MyStudentsPage() {
                 <td className="table-cell">{e.course_name}</td>
                 <td className="table-cell">{e.batch_number}</td>
                 <td className="table-cell">{e.classes_completed}/{e.classes_total}</td>
-                {tab === 'ongoing' && (
+                {(tab === 'ongoing' || tab === 'paused') && (
                   <td className="table-cell">
                     <Badge status={e.status} />
                     {e.payment_blocked && (

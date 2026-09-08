@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useAuth } from '../../hooks/useAuth'
@@ -56,7 +57,7 @@ export default function CourseMaterialsPage() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">Course Materials</h1>
 
-      {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="mb-4 max-w-xs">
         <SearchableSelect

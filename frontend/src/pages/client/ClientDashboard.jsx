@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert } from '../../components/Alert'
 import { Card, StatCard } from '../../components/Card'
 import { TrendChart } from '../../components/TrendChart'
 import { useApi } from '../../hooks/useApi'
@@ -36,7 +37,7 @@ export default function ClientDashboard() {
     <div>
       <h1 className="text-2xl font-semibold text-navy mb-6">Dashboard</h1>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="Active students" value={profile ? profile.active_student_count : '…'} accentClass="text-navy" />

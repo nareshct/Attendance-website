@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { downloadFile } from '../../api/client'
+import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -71,17 +72,20 @@ export default function PayoutsPage() {
   }
 
   const [closeTarget, setCloseTarget] = useState(null)
+  // Separate from `error` (page banner) so a failed close doesn't also show behind
+  // this confirm dialog in that banner — same pattern as reopenError below.
+  const [closeError, setCloseError] = useState('')
 
   async function handleClose() {
     const cycleId = closeTarget
     setBusy(true)
-    setError('')
+    setCloseError('')
     try {
       await api(`/api/billing-cycles/${cycleId}/close/`, { method: 'POST' })
       setCloseTarget(null)
       await loadAll()
     } catch (err) {
-      setError(err.message)
+      setCloseError(err.message)
     } finally {
       setBusy(false)
     }
@@ -176,7 +180,7 @@ export default function PayoutsPage() {
         <Button disabled={busy} onClick={handleGenerateCurrent}>Generate current cycle</Button>
       </div>
 
-      {error && <p className="text-error text-sm mb-4">{error}</p>}
+      <Alert className="mb-4">{error}</Alert>
 
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-semibold text-navy">Billing cycles &amp; payouts</h2>
@@ -197,7 +201,7 @@ export default function PayoutsPage() {
                 {isOpen && <span className="text-xs text-text-tertiary">Live totals — updates as attendance is marked</span>}
               </div>
               {isOpen && (
-                <button disabled={busy} onClick={() => setCloseTarget(c.id)} className="text-xs font-medium text-success hover:underline disabled:opacity-60 focus-ring">
+                <button disabled={busy} onClick={() => { setCloseTarget(c.id); setCloseError('') }} className="text-xs font-medium text-success hover:underline disabled:opacity-60 focus-ring">
                   Close &amp; calculate payouts
                 </button>
               )}
@@ -340,7 +344,7 @@ export default function PayoutsPage() {
 
       <ConfirmDialog
         open={closeTarget != null}
-        onClose={() => setCloseTarget(null)}
+        onClose={() => { setCloseTarget(null); setCloseError('') }}
         onConfirm={handleClose}
         title="Close billing cycle"
         message={
@@ -351,7 +355,7 @@ export default function PayoutsPage() {
         confirmLabel="Close cycle"
         busyLabel="Closing…"
         busy={busy}
-        error={error}
+        error={closeError}
       />
 
       <ConfirmDialog
