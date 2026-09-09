@@ -407,6 +407,19 @@ export default function TrainerDetailPage() {
           </div>
         )}
 
+        {trainer.enrollment_rate_overrides.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <h3 className="text-sm font-semibold text-navy mb-2">Enrollment-specific rates</h3>
+            <ul className="space-y-2">
+              {trainer.enrollment_rate_overrides.map((o) => (
+                <li key={o.enrollment} className="text-sm">
+                  {o.student_name} — {o.course_name} (Batch {o.batch_number}) <span className="text-text-secondary">· ₹{o.rate_per_class}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <button
           onClick={() => {
             setShowResetForm(true)

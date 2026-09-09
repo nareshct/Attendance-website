@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
+import { Card, StatCard } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -306,10 +306,16 @@ export default function DemoClassesPage() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <p className="text-sm text-text-secondary mb-4">
-        {allDemoClasses.length} total · {enrolledCount} enrolled · {declinedCount} declined
-        {conversionRate != null && ` · ${conversionRate}% conversion`}
-      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <StatCard label="Total demo classes" value={allDemoClasses.length} accentClass="text-navy" />
+        <StatCard label="Enrolled" value={enrolledCount} accentClass="text-success" />
+        <StatCard label="Declined" value={declinedCount} accentClass="text-error" />
+        <StatCard
+          label="Conversion rate"
+          value={conversionRate != null ? `${conversionRate}%` : '—'}
+          accentClass="text-brand-violet"
+        />
+      </div>
 
       <Modal open={showForm} onClose={closeForm} title="New demo class">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">

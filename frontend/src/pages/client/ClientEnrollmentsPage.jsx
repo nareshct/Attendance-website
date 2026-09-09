@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
-import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -11,7 +10,6 @@ import { formatDays, formatTime } from '../../utils/schedule'
 export default function ClientEnrollmentsPage() {
   const api = useApi()
   const [enrollments, setEnrollments] = useState([])
-  const [demoClasses, setDemoClasses] = useState([])
   const [statusTab, setStatusTab] = useState('ongoing')
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
@@ -34,22 +32,11 @@ export default function ClientEnrollmentsPage() {
     }
   }, [api])
 
-  useEffect(() => {
-    let cancelled = false
-    api('/api/my-client-demo-classes/')
-      .then((data) => {
-        if (!cancelled) setDemoClasses(data)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [api])
-
   const term = search.trim().toLowerCase()
   const filtered = enrollments
     .filter((e) => e.status === statusTab)
     .filter((e) => !term || e.student_name.toLowerCase().includes(term) || e.course_name.toLowerCase().includes(term))
+    .sort((a, b) => a.student_name.localeCompare(b.student_name))
 
   return (
     <div>
@@ -112,42 +99,6 @@ export default function ClientEnrollmentsPage() {
           </tbody>
         </table>
       </Card>
-
-      {demoClasses.length > 0 && (
-        <>
-          <h2 className="text-lg font-semibold text-navy mt-8 mb-3">Demo Classes</h2>
-          <Card className="p-0 overflow-x-auto">
-            <table className="table">
-              <thead className="table-head-row">
-                <tr>
-                  <th className="table-head-cell">#</th>
-                  <th className="table-head-cell">Student</th>
-                  <th className="table-head-cell">Course</th>
-                  <th className="table-head-cell">Date</th>
-                  <th className="table-head-cell">Time</th>
-                  <th className="table-head-cell">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {demoClasses.map((d, i) => (
-                  <tr key={d.id} className="table-row">
-                    <td className="table-cell text-text-tertiary">{i + 1}</td>
-                    <td className="table-cell">
-                      <Link to={`/client/students/${d.student}`} className="font-medium text-primary hover:underline focus-ring">
-                        {d.student_name}
-                      </Link>
-                    </td>
-                    <td className="table-cell">{d.course_name}</td>
-                    <td className="table-cell">{formatDate(d.date)}</td>
-                    <td className="table-cell">{formatTime(d.time)}</td>
-                    <td className="table-cell"><Badge status={d.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        </>
-      )}
     </div>
   )
 }

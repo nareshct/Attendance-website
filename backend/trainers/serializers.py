@@ -30,12 +30,14 @@ class TrainerSerializer(serializers.ModelSerializer):
     # that build a Trainer instance outside that queryset (e.g. serializer.save() in create()).
     active_student_count = serializers.SerializerMethodField()
     payout_pending = serializers.SerializerMethodField()
+    enrollment_rate_overrides = serializers.SerializerMethodField()
 
     class Meta:
         model = Trainer
         fields = [
             'id', 'trainer_id', 'name', 'phone_number', 'place', 'status', 'default_rate_per_class',
             'username', 'password', 'course_rates', 'rates', 'active_student_count', 'payout_pending',
+            'enrollment_rate_overrides',
         ]
         read_only_fields = ['trainer_id', 'status']
 
@@ -56,6 +58,37 @@ class TrainerSerializer(serializers.ModelSerializer):
         if pending_closed is None:
             pending_closed = obj.payouts.filter(paid_status='pending').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
         return pending_closed
+
+    def get_enrollment_rate_overrides(self, obj):
+        """Ongoing/paused enrollments where trainer_rate_per_class was set to
+        something other than this trainer's normal rate_for(course) at
+        enrollment time — a one-off rate for that specific enrollment, distinct
+        from both the flat default and any course-wide TrainerCourseRate.
+
+        Skipped on the trainer list endpoint — nothing there renders this, and
+        computing it per row would mean a query per trainer (plus one more per
+        that trainer's enrollment, since rate_for() doesn't use the prefetched
+        course_rates cache). Only the single-trainer views (admin detail page,
+        my-trainer-profile) pay that cost, which is bounded by one trainer's
+        own enrollment count.
+        """
+        if self.context.get('view') and getattr(self.context['view'], 'action', None) == 'list':
+            return []
+        overrides = []
+        enrollments = obj.enrollments.filter(status__in=['ongoing', 'paused']).select_related('student', 'course')
+        for enrollment in enrollments:
+            if enrollment.trainer_rate_per_class is None:
+                continue
+            if enrollment.trainer_rate_per_class == obj.rate_for(enrollment.course):
+                continue
+            overrides.append({
+                'enrollment': enrollment.id,
+                'student_name': enrollment.student.name,
+                'course_name': enrollment.course.name,
+                'batch_number': enrollment.batch_number,
+                'rate_per_class': enrollment.trainer_rate_per_class,
+            })
+        return overrides
 
     def create(self, validated_data):
         username = validated_data.pop('username', None)

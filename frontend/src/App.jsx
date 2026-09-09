@@ -34,9 +34,11 @@ import MyEarningsPage from './pages/trainer/MyEarningsPage'
 import TrainerCourseMaterialsPage from './pages/trainer/CourseMaterialsPage'
 import TrainerStudentProfilePage from './pages/trainer/StudentProfilePage'
 import TrainerBatchesPage from './pages/trainer/BatchesPage'
+import TrainerProfilePage from './pages/trainer/ProfilePage'
 import ClientDashboard from './pages/client/ClientDashboard'
 import ClientStudentsPage from './pages/client/ClientStudentsPage'
 import ClientStudentProfilePage from './pages/client/StudentProfilePage'
+import ClientDemoClassesPage from './pages/client/DemoClassesPage'
 import ClientEnrollmentsPage from './pages/client/ClientEnrollmentsPage'
 import ClientInvoicesPage from './pages/client/ClientInvoicesPage'
 import ClientProfilePage from './pages/client/ClientProfilePage'
@@ -47,12 +49,12 @@ const ADMIN_NAV = [
   { to: '/admin/trainers', label: 'Trainers' },
   { to: '/admin/clients', label: 'Clients' },
   { to: '/admin/courses', label: 'Courses' },
-  { to: '/admin/course-materials', label: 'Course Materials' },
   { to: '/admin/demo-classes', label: 'Demo Classes' },
   { to: '/admin/enrollments', label: 'Enrollments' },
   { to: '/admin/batches', label: 'Batches' },
   { to: '/admin/attendance-requests', label: 'Attendance Requests' },
   { to: '/admin/payouts', label: 'Payouts' },
+  { to: '/admin/course-materials', label: 'Course Materials' },
   { to: '/admin/reports', label: 'Reports' },
   { to: '/admin/activity-log', label: 'Activity Log' },
 ]
@@ -65,11 +67,13 @@ const TRAINER_NAV = [
   { to: '/trainer/my-batches', label: 'My Batches' },
   { to: '/trainer/my-earnings', label: 'My Earnings' },
   { to: '/trainer/course-materials', label: 'Course Materials' },
+  { to: '/trainer/profile', label: 'Profile' },
 ]
 
 const CLIENT_NAV = [
   { to: '/client', label: 'Dashboard', end: true },
   { to: '/client/students', label: 'My Students' },
+  { to: '/client/demo-classes', label: 'Demo Classes' },
   { to: '/client/enrollments', label: 'Enrollments' },
   { to: '/client/invoices', label: 'Invoices' },
   { to: '/client/profile', label: 'Profile' },
@@ -111,6 +115,30 @@ function TrainerShell() {
   })
 
   return <Layout title="Trainer" navItems={navItems} accentClass="bg-brand-violet" />
+}
+
+function ClientShell() {
+  const api = useApi()
+  const [hasDemoClasses, setHasDemoClasses] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    api('/api/my-client-demo-classes/')
+      .then((demoClasses) => {
+        if (!cancelled) setHasDemoClasses(demoClasses.length > 0)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [api])
+
+  const navItems = CLIENT_NAV.filter((item) => {
+    if (item.to === '/client/demo-classes') return hasDemoClasses
+    return true
+  })
+
+  return <Layout title="Client" navItems={navItems} accentClass="bg-client" />
 }
 
 export default function App() {
@@ -166,6 +194,7 @@ export default function App() {
             <Route path="my-batches" element={<TrainerBatchesPage />} />
             <Route path="my-earnings" element={<MyEarningsPage />} />
             <Route path="course-materials" element={<TrainerCourseMaterialsPage />} />
+            <Route path="profile" element={<TrainerProfilePage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />
           </Route>
 
@@ -173,13 +202,14 @@ export default function App() {
             path="/client"
             element={
               <ProtectedRoute role="client">
-                <Layout title="Client" navItems={CLIENT_NAV} accentClass="bg-client" />
+                <ClientShell />
               </ProtectedRoute>
             }
           >
             <Route index element={<ClientDashboard />} />
             <Route path="students" element={<ClientStudentsPage />} />
             <Route path="students/:id" element={<ClientStudentProfilePage />} />
+            <Route path="demo-classes" element={<ClientDemoClassesPage />} />
             <Route path="enrollments" element={<ClientEnrollmentsPage />} />
             <Route path="invoices" element={<ClientInvoicesPage />} />
             <Route path="profile" element={<ClientProfilePage />} />

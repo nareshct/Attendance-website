@@ -8,6 +8,7 @@ from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
 from audit.services import log_action
@@ -20,7 +21,7 @@ from billing.services import (
     settle_trainer_current_cycle,
 )
 from config.models import AuthToken
-from config.permissions import IsAdmin
+from config.permissions import IsAdmin, IsTrainer
 
 from .models import Trainer, TrainerCourseRate
 from .serializers import TrainerCourseRateSerializer, TrainerSerializer
@@ -188,6 +189,18 @@ class TrainerViewSet(ModelViewSet):
         # after it, in the same newest-first order as the closed Payout rows below.
         open_cycles = BillingCycle.objects.filter(status='open').order_by('-cycle_start')
         return Response([current_cycle_summary(trainer, cycle=c) for c in open_cycles])
+
+
+class MyTrainerProfileView(APIView):
+    """Trainer-facing: their own profile. TrainerSerializer is safe to reuse
+    directly here — it only carries the trainer's own rate/course-rate data
+    (no client billing or margin figures mixed in), same reasoning as
+    MyClientProfileView (clients/views.py)."""
+
+    permission_classes = [IsTrainer]
+
+    def get(self, request):
+        return Response(TrainerSerializer(request.user.trainer).data)
 
 
 class TrainerCourseRateViewSet(ModelViewSet):
