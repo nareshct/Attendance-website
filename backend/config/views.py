@@ -25,12 +25,17 @@ def resolve_identity(user):
     """(role, display_name) for a user account. Checked in this order because an
     account is expected to have at most one of these linked profiles — 'admin' is
     the fallback for every other authenticated account (unchanged from before
-    'client' existed: any non-trainer account was always called 'admin')."""
+    'client' existed: any non-trainer account was always called 'admin').
+
+    An admin has no separate profile model to carry a name (unlike Trainer.name/
+    Client.company_name), so it falls back to User.first_name (see UpdateNameView)
+    and finally the username itself if that was never set.
+    """
     if hasattr(user, 'trainer'):
         return 'trainer', user.trainer.name
     if hasattr(user, 'client'):
         return 'client', user.client.company_name
-    return 'admin', user.username
+    return 'admin', user.first_name or user.username
 
 
 class LoginView(APIView):
@@ -149,6 +154,28 @@ class UpdateEmailView(APIView):
         request.user.email = email
         request.user.save(update_fields=['email'])
         return Response({'email': request.user.email})
+
+
+class UpdateNameView(APIView):
+    """Lets an admin set their own display name — the only role without a
+    separate profile model (Trainer.name/Client.company_name already cover
+    the other two), so User.first_name is repurposed as a single display-name
+    field rather than splitting first/last. Admin-only: a trainer/client's
+    name is only ever changed by an admin editing their profile, not
+    self-service, to keep it in sync with the one canonical copy.
+    """
+
+    authentication_classes = [AuthTokenAuthentication]
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        name = (request.data.get('name') or '').strip()
+        if not name:
+            return Response({'detail': 'Name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        request.user.first_name = name
+        request.user.save(update_fields=['first_name'])
+        return Response({'name': request.user.first_name})
 
 
 class PasswordResetRequestView(APIView):

@@ -28,6 +28,7 @@ from .views import (
     PasswordResetRequestView,
     SearchView,
     UpdateEmailView,
+    UpdateNameView,
 )
 
 admin.site.site_header = 'Apex Binary Admin'
@@ -41,6 +42,7 @@ urlpatterns = [
     path('api/auth/change-password/', ChangePasswordView.as_view(), name='auth-change-password'),
     path('api/auth/me/', MeView.as_view(), name='auth-me'),
     path('api/auth/update-email/', UpdateEmailView.as_view(), name='auth-update-email'),
+    path('api/auth/update-name/', UpdateNameView.as_view(), name='auth-update-name'),
     path('api/auth/password-reset/', PasswordResetRequestView.as_view(), name='auth-password-reset'),
     path('api/auth/password-reset/confirm/', PasswordResetConfirmView.as_view(), name='auth-password-reset-confirm'),
     path('api/search/', SearchView.as_view(), name='search'),
