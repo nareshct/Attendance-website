@@ -176,11 +176,11 @@ class MyClientDemoClassesViewTests(TestCase):
 
         self.client_user = get_user_model().objects.create_user(username='client_demo_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Client Demo Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Client Demo Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_client_demo_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Client Demo Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Client Demo Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
         self.factory = APIRequestFactory()
 

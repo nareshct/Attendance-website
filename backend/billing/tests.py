@@ -60,7 +60,7 @@ class ClientTotalsAsOfTests(TestCase):
 
     def setUp(self):
         self.trainer = _make_trainer('trainer_a', Decimal('100'))
-        self.client_obj = Client.objects.create(company_name='Acme School', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Acme School', phone='123', rate_per_class=Decimal('200'))
         self.course = Course.objects.create(name='Python', total_classes=24, rate_per_class=Decimal('300'))
         from students.models import Student
         self.student = Student.objects.create(name='Kid A', grade='5', source_type='B2B', client=self.client_obj)
@@ -125,7 +125,7 @@ class ClosedCycleSnapshotTests(TestCase):
 
     def setUp(self):
         self.trainer = _make_trainer('trainer_b', Decimal('100'))
-        self.client_obj = Client.objects.create(company_name='Old Client', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Old Client', phone='123', rate_per_class=Decimal('200'))
         self.course = Course.objects.create(name='Scratch', total_classes=24, rate_per_class=Decimal('300'))
         from students.models import Student
         self.student = Student.objects.create(name='Kid B', grade='4', source_type='B2B', client=self.client_obj)
@@ -218,14 +218,14 @@ class B2CTotalsTests(TestCase):
 
 class HistoricalRateTests(TestCase):
     def test_no_history_returns_none(self):
-        client_obj = Client.objects.create(company_name='Fresh Client', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Fresh Client', phone='123', rate_per_class=Decimal('200'))
         # rate_per_class was set at creation via .create(), which bypasses the
         # save()-diff logging path (no prior value to diff against) — so there's
         # no RateHistory row yet, and historical_rate() must say so honestly.
         self.assertIsNone(historical_rate(client_obj, None, datetime.date(2020, 1, 1)))
 
     def test_rate_change_is_logged_and_queryable(self):
-        client_obj = Client.objects.create(company_name='Tracked Client', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Tracked Client', phone='123', rate_per_class=Decimal('200'))
         before_change = datetime.date.today() - datetime.timedelta(days=1)
 
         client_obj.rate_per_class = Decimal('500')
@@ -241,7 +241,7 @@ class AdminAlertsTests(TestCase):
     counts as overdue (invoices) / due (installments)."""
 
     def test_overdue_invoice_is_reported_recent_one_is_not(self):
-        client_obj = Client.objects.create(company_name='Alert Client', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Alert Client', phone='123', rate_per_class=Decimal('200'))
         old_cycle = BillingCycle.objects.create(
             cycle_start=datetime.date.today() - datetime.timedelta(days=30),
             cycle_end=datetime.date.today() - datetime.timedelta(days=16),
@@ -318,7 +318,7 @@ class ClientInvoiceOverdueTests(TestCase):
     true/false/day-count cases across that swap."""
 
     def setUp(self):
-        self.client_obj = Client.objects.create(company_name='Overdue Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Overdue Co', phone='123', rate_per_class=Decimal('200'))
 
     def _invoice(self, cycle_end, status='pending'):
         cycle = BillingCycle.objects.create(
@@ -520,7 +520,7 @@ class ClientInvoicePdfPermissionTests(APITestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_invoice_pdf_perm', password='x', is_staff=True)
         self.trainer = _make_trainer('trainer_invoice_pdf_perm', Decimal('100'))
-        client_obj = Client.objects.create(company_name='PDF Perm Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='PDF Perm Co', phone='123', rate_per_class=Decimal('200'))
         cycle = BillingCycle.objects.create(
             cycle_start=datetime.date(2026, 5, 1), cycle_end=datetime.date(2026, 5, 15), status='closed',
         )
@@ -556,7 +556,7 @@ class BillingCycleCloseTests(APITestCase):
         self.admin = get_user_model().objects.create_user(username='admin_close_cycle', password='x', is_staff=True)
         self.trainer = _make_trainer('trainer_close_cycle', Decimal('100'))
         self.client_obj = Client.objects.create(
-            company_name='Close Cycle Co', contact_phone='123', rate_per_class=Decimal('200'),
+            company_name='Close Cycle Co', phone='123', rate_per_class=Decimal('200'),
         )
         self.course = Course.objects.create(name='Close Cycle Course', total_classes=24, rate_per_class=Decimal('300'))
         self.student = Student.objects.create(name='Close Cycle Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -626,7 +626,7 @@ class BillingCycleReopenTests(APITestCase):
         self.admin = get_user_model().objects.create_user(username='admin_reopen_cycle', password='x', is_staff=True)
         self.trainer = _make_trainer('trainer_reopen_cycle', Decimal('100'))
         self.client_obj = Client.objects.create(
-            company_name='Reopen Cycle Co', contact_phone='123', rate_per_class=Decimal('200'),
+            company_name='Reopen Cycle Co', phone='123', rate_per_class=Decimal('200'),
         )
         self.course = Course.objects.create(name='Reopen Cycle Course', total_classes=24, rate_per_class=Decimal('300'))
         self.student = Student.objects.create(name='Reopen Cycle Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -757,8 +757,8 @@ class InvoicePdfEscapesUserTextTests(TestCase):
     def test_invoice_pdf_survives_a_malicious_client_name(self):
         client_obj = Client.objects.create(
             company_name='<script>alert(1)</script> & <unclosed',
-            contact_phone='<b>unclosed',
-            contact_email='parent@example.com',
+            phone='<b>unclosed',
+            email='parent@example.com',
             rate_per_class=Decimal('200'),
         )
         cycle = BillingCycle.objects.create(
@@ -782,7 +782,7 @@ class CloseBillingCycleCommandTests(TestCase):
 
         self.trainer = _make_trainer('trainer_close_cmd', Decimal('100'))
         self.client_obj = Client.objects.create(
-            company_name='Close Cmd Co', contact_phone='123', rate_per_class=Decimal('200'),
+            company_name='Close Cmd Co', phone='123', rate_per_class=Decimal('200'),
         )
         self.course = Course.objects.create(name='Close Cmd Course', total_classes=24, rate_per_class=Decimal('300'))
         self.student = Student.objects.create(name='Close Cmd Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -859,7 +859,7 @@ class ClientInvoiceMarkReceivedTests(APITestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_mark_received', password='x', is_staff=True)
         self.client_obj = Client.objects.create(
-            company_name='Mark Received Co', contact_phone='123', rate_per_class=Decimal('200'),
+            company_name='Mark Received Co', phone='123', rate_per_class=Decimal('200'),
         )
         self.cycle = BillingCycle.objects.create(
             cycle_start=datetime.date(2026, 1, 1), cycle_end=datetime.date(2026, 1, 15), status='closed',
@@ -1033,11 +1033,11 @@ class MyClientInvoiceViewSetTests(APITestCase):
     def setUp(self):
         self.client_a_user = get_user_model().objects.create_user(username='invoice_client_a', password='x')
         self.client_a = Client.objects.create(
-            company_name='Invoice Client A', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_a_user,
+            company_name='Invoice Client A', phone='123', rate_per_class=Decimal('200'), user=self.client_a_user,
         )
         self.client_b_user = get_user_model().objects.create_user(username='invoice_client_b', password='x')
         self.client_b = Client.objects.create(
-            company_name='Invoice Client B', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_b_user,
+            company_name='Invoice Client B', phone='123', rate_per_class=Decimal('200'), user=self.client_b_user,
         )
         cycle = BillingCycle.objects.create(
             cycle_start=datetime.date(2026, 5, 1), cycle_end=datetime.date(2026, 5, 15), status='closed',
@@ -1089,7 +1089,7 @@ class MyClientCurrentCycleViewTests(APITestCase):
         self.course = Course.objects.create(name='Current Cycle Course', total_classes=24)
         self.client_user = get_user_model().objects.create_user(username='current_cycle_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Current Cycle Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Current Cycle Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         student = Student.objects.create(
             name='Current Cycle Kid', grade='5', source_type='B2B', client=self.client_obj,
@@ -1137,7 +1137,7 @@ class MyClientCurrentCycleViewOpenCyclesTests(APITestCase):
         self.trainer = _make_trainer('open_cycles_client_trainer', Decimal('100'))
         self.client_user = get_user_model().objects.create_user(username='open_cycles_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Open Cycles Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Open Cycles Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         course = Course.objects.create(name='Open Cycles Client Course', total_classes=24)
         student = Student.objects.create(name='Open Cycles Client Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -1181,7 +1181,7 @@ class MyClientBillingHistoryViewTests(APITestCase):
         self.course = Course.objects.create(name='Billing History Course', total_classes=24)
         self.client_user = get_user_model().objects.create_user(username='billing_history_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Billing History Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Billing History Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         student = Student.objects.create(name='Billing History Kid', grade='5', source_type='B2B', client=self.client_obj)
         enrollment = Enrollment.objects.create(

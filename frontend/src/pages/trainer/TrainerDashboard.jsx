@@ -231,7 +231,7 @@ export default function TrainerDashboard() {
                   {substituteCoverage.length}
                 </span>
               </div>
-              <div>
+              <div className="max-h-72 overflow-y-auto">
                 {substituteCoverage.map((s) => (
                   <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 first:border-t-0">
                     <div className="min-w-0">
@@ -256,7 +256,7 @@ export default function TrainerDashboard() {
                   {quietStudents.length}
                 </span>
               </div>
-              <div>
+              <div className="max-h-72 overflow-y-auto">
                 {quietStudents.map((s) => (
                   <Link
                     key={s.id}
@@ -301,9 +301,10 @@ export default function TrainerDashboard() {
       {upcomingDemoClasses.length > 0 && (
         <>
           <h2 className="text-lg font-semibold text-navy mb-3">Upcoming demo classes</h2>
-          <Card className="p-0 overflow-x-auto mb-8">
+          <Card className="p-0 mb-8">
+            <div className="overflow-auto max-h-[28rem]">
             <table className="table">
-              <thead className="table-head-row">
+              <thead className="table-head-row sticky top-0 z-10">
                 <tr>
                   <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Date</th>
@@ -314,7 +315,7 @@ export default function TrainerDashboard() {
               </thead>
               <tbody>
                 {upcomingDemoClasses.map((d, i) => (
-                  <tr key={d.id} className="table-row">
+                  <tr key={d.id} className="table-row bg-white">
                     <td className="table-cell text-text-tertiary">{i + 1}</td>
                     <td className="table-cell font-medium">{formatDate(d.date)}</td>
                     <td className="table-cell">{formatTime(d.time)}</td>
@@ -324,14 +325,16 @@ export default function TrainerDashboard() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
         </>
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Today's Classes</h2>
-      <Card className="p-0 overflow-x-auto mb-8">
+      <Card className="p-0 mb-8">
+        <div className="overflow-auto max-h-[28rem]">
         <table className="table">
-          <thead className="table-head-row">
+          <thead className="table-head-row sticky top-0 z-10">
             <tr>
               <th className="table-head-cell">#</th>
               <th className="table-head-cell">Time</th>
@@ -343,7 +346,7 @@ export default function TrainerDashboard() {
           </thead>
           <tbody>
             {todaysClasses.map((s, i) => (
-              <tr key={s.id} className="table-row">
+              <tr key={s.id} className="table-row bg-white">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell font-medium">{formatTime(s.class_time)}</td>
                 <td className="table-cell">{s.student_name}</td>
@@ -357,6 +360,7 @@ export default function TrainerDashboard() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Rest of this week</h2>

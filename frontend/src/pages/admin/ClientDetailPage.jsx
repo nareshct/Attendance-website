@@ -276,8 +276,8 @@ export default function ClientDetailPage() {
   function openEditProfile() {
     setProfileForm({
       company_name: client.company_name,
-      contact_phone: client.contact_phone,
-      contact_email: client.contact_email,
+      phone: client.phone,
+      email: client.email,
       rate_per_class: client.rate_per_class ?? '',
       tagline: client.tagline ?? '',
     })
@@ -398,8 +398,8 @@ export default function ClientDetailPage() {
 
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-          <div><dt className="text-text-secondary">Contact phone</dt><dd>{client.contact_phone}</dd></div>
-          <div><dt className="text-text-secondary">Contact email</dt><dd>{client.contact_email || '—'}</dd></div>
+          <div><dt className="text-text-secondary">Phone</dt><dd>{client.phone}</dd></div>
+          <div><dt className="text-text-secondary">Email</dt><dd>{client.email || '—'}</dd></div>
           <div><dt className="text-text-secondary">Rate per class</dt><dd>{client.rate_per_class != null ? `₹${client.rate_per_class}` : '—'}</dd></div>
           <div>
             <dt className="text-text-secondary">Active students</dt>
@@ -521,11 +521,11 @@ export default function ClientDetailPage() {
           </div>
           <div>
             <label className="block text-xs text-text-secondary mb-1">Contact phone</label>
-            <input required value={profileForm?.contact_phone ?? ''} onChange={(e) => setProfileForm({ ...profileForm, contact_phone: e.target.value })} className="input" />
+            <input required value={profileForm?.phone ?? ''} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} className="input" />
           </div>
           <div>
             <label className="block text-xs text-text-secondary mb-1">Contact email</label>
-            <input value={profileForm?.contact_email ?? ''} onChange={(e) => setProfileForm({ ...profileForm, contact_email: e.target.value })} className="input" />
+            <input value={profileForm?.email ?? ''} onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} className="input" />
           </div>
           <div>
             <label className="block text-xs text-text-secondary mb-1">Rate per class (₹)</label>

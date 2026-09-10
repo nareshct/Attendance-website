@@ -42,7 +42,7 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
         fields = [
-            'id', 'company_name', 'contact_phone', 'contact_email', 'rate_per_class',
+            'id', 'company_name', 'phone', 'email', 'rate_per_class',
             'status', 'logo', 'tagline', 'remove_logo', 'course_rates', 'contacts', 'pending_amount',
             'active_student_count', 'overdue_invoice_count', 'has_login',
         ]

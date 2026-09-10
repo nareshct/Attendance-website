@@ -8,7 +8,6 @@ import { useApi } from './hooks/useApi'
 import LoginPage from './pages/LoginPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import ParentSharePage from './pages/ParentSharePage'
-import ChangePasswordPage from './pages/ChangePasswordPage'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import StudentsPage from './pages/admin/StudentsPage'
 import StudentProfilePage from './pages/admin/StudentProfilePage'
@@ -26,6 +25,7 @@ import AttendanceRequestsPage from './pages/admin/AttendanceRequestsPage'
 import PayoutsPage from './pages/admin/PayoutsPage'
 import ReportsPage from './pages/admin/ReportsPage'
 import ActivityLogPage from './pages/admin/ActivityLogPage'
+import AdminProfilePage from './pages/admin/ProfilePage'
 import TrainerDashboard from './pages/trainer/TrainerDashboard'
 import MyStudentsPage from './pages/trainer/MyStudentsPage'
 import TrainerDemoClassesPage from './pages/trainer/DemoClassesPage'
@@ -57,6 +57,7 @@ const ADMIN_NAV = [
   { to: '/admin/course-materials', label: 'Course Materials' },
   { to: '/admin/reports', label: 'Reports' },
   { to: '/admin/activity-log', label: 'Activity Log' },
+  { to: '/admin/profile', label: 'Profile' },
 ]
 
 const TRAINER_NAV = [
@@ -175,7 +176,7 @@ export default function App() {
             <Route path="payouts" element={<PayoutsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="activity-log" element={<ActivityLogPage />} />
-            <Route path="change-password" element={<ChangePasswordPage />} />
+            <Route path="profile" element={<AdminProfilePage />} />
           </Route>
 
           <Route
@@ -195,7 +196,6 @@ export default function App() {
             <Route path="my-earnings" element={<MyEarningsPage />} />
             <Route path="course-materials" element={<TrainerCourseMaterialsPage />} />
             <Route path="profile" element={<TrainerProfilePage />} />
-            <Route path="change-password" element={<ChangePasswordPage />} />
           </Route>
 
           <Route
@@ -213,7 +213,6 @@ export default function App() {
             <Route path="enrollments" element={<ClientEnrollmentsPage />} />
             <Route path="invoices" element={<ClientInvoicesPage />} />
             <Route path="profile" element={<ClientProfilePage />} />
-            <Route path="change-password" element={<ChangePasswordPage />} />
           </Route>
 
           <Route path="/" element={<Navigate to="/login" replace />} />

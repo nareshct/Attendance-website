@@ -5,5 +5,5 @@ from .models import Client
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ('company_name', 'contact_phone', 'contact_email')
-    search_fields = ('company_name', 'contact_phone', 'contact_email')
+    list_display = ('company_name', 'phone', 'email')
+    search_fields = ('company_name', 'phone', 'email')

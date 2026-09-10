@@ -242,7 +242,7 @@ class StudentSourceTypeClientChangeGuardTests(APITestCase):
         student = Student.objects.create(name='Guarded B2C', grade='5', source_type='B2C')
         Enrollment.objects.create(student=student, course=course, trainer=trainer, start_date=timezone.localdate(), status='ongoing')
 
-        client_obj = Client.objects.create(company_name='Guard Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Guard Co', phone='123', rate_per_class=Decimal('200'))
         response = self._patch(student, admin, source_type='B2B', client=client_obj.id)
 
         self.assertEqual(response.status_code, 400)
@@ -256,11 +256,11 @@ class StudentSourceTypeClientChangeGuardTests(APITestCase):
             name='Guard Batch', course=course, total_classes=10, fee_per_student=Decimal('1000'),
             start_date=timezone.localdate(),
         )
-        original_client = Client.objects.create(company_name='Original Co', contact_phone='123', rate_per_class=Decimal('200'))
+        original_client = Client.objects.create(company_name='Original Co', phone='123', rate_per_class=Decimal('200'))
         student = Student.objects.create(name='Guarded B2B', grade='5', source_type='B2B', client=original_client)
         BatchEnrollment.objects.create(batch=batch, student=student, status='active', joined_date=timezone.localdate())
 
-        new_client = Client.objects.create(company_name='New Co', contact_phone='456', rate_per_class=Decimal('250'))
+        new_client = Client.objects.create(company_name='New Co', phone='456', rate_per_class=Decimal('250'))
         response = self._patch(student, admin, client=new_client.id)
 
         self.assertEqual(response.status_code, 400)
@@ -271,7 +271,7 @@ class StudentSourceTypeClientChangeGuardTests(APITestCase):
         admin = get_user_model().objects.create_user(username='admin_source_type_ok', password='x', is_staff=True)
         student = Student.objects.create(name='Free To Change', grade='5', source_type='B2C')
 
-        client_obj = Client.objects.create(company_name='Free Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Free Co', phone='123', rate_per_class=Decimal('200'))
         response = self._patch(student, admin, source_type='B2B', client=client_obj.id)
 
         self.assertEqual(response.status_code, 200, response.data)
@@ -302,7 +302,7 @@ class StudentB2CCannotHaveClientTests(APITestCase):
 
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_b2c_client_guard', password='x', is_staff=True)
-        self.client_obj = Client.objects.create(company_name='B2C Guard Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='B2C Guard Co', phone='123', rate_per_class=Decimal('200'))
         self.factory = APIRequestFactory()
 
     def test_cannot_create_a_b2c_student_with_a_client(self):

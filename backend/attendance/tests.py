@@ -36,7 +36,7 @@ class LateApprovalPricingTests(APITestCase):
     def setUp(self):
         self.admin = _make_user('admin', is_staff=True)
         self.trainer = _make_trainer('trainer', Decimal('100'))
-        self.client_obj = Client.objects.create(company_name='Client Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Client Co', phone='123', rate_per_class=Decimal('200'))
         self.course = Course.objects.create(name='Course', total_classes=24, rate_per_class=Decimal('300'))
         self.student = Student.objects.create(name='Kid', grade='5', source_type='B2B', client=self.client_obj)
         self.enrollment = Enrollment.objects.create(

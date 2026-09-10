@@ -10,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useApi } from '../../hooks/useApi'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 
-const EMPTY_FORM = { company_name: '', contact_phone: '', contact_email: '', rate_per_class: '', tagline: '' }
+const EMPTY_FORM = { company_name: '', phone: '', email: '', rate_per_class: '', tagline: '' }
 
 export default function ClientsPage() {
   const api = useApi()
@@ -107,8 +107,8 @@ export default function ClientsPage() {
       <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Add client" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input required placeholder="Company name" value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} className="input" />
-          <input required placeholder="Contact phone" value={form.contact_phone} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} className="input" />
-          <input placeholder="Contact email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} className="input" />
+          <input required placeholder="Contact phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input" />
+          <input placeholder="Contact email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input" />
           <input required type="number" step="0.01" min="0" placeholder="Rate per class (₹)" value={form.rate_per_class} onChange={(e) => setForm({ ...form, rate_per_class: e.target.value })} className="input" />
           <input placeholder="Tagline (optional)" value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} className="input sm:col-span-2" />
           <div>
@@ -163,7 +163,7 @@ export default function ClientsPage() {
                 <td className="table-cell">
                   <Link to={`/admin/clients/${c.id}`} className="font-medium text-primary hover:underline focus-ring">{c.company_name}</Link>
                 </td>
-                <td className="table-cell">{c.contact_phone}</td>
+                <td className="table-cell">{c.phone}</td>
                 <td className="table-cell tabular-nums">{c.active_student_count}</td>
                 <td className="table-cell tabular-nums text-warning font-medium">₹{c.pending_amount}</td>
                 <td className="table-cell tabular-nums">

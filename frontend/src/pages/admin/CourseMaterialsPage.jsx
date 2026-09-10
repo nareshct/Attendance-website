@@ -286,13 +286,14 @@ export default function CourseMaterialsPage() {
       </Modal>
 
       {filteredGroups.map((g) => (
-        <Card key={g.course} className="p-0 overflow-x-auto mb-4">
+        <Card key={g.course} className="p-0 mb-4">
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
             <h2 className="font-semibold text-navy">{g.course_name}</h2>
             <span className="text-xs text-text-tertiary">{g.items.length} file{g.items.length !== 1 ? 's' : ''}</span>
           </div>
+          <div className="overflow-auto max-h-[28rem]">
           <table className="table">
-            <thead className="table-head-row">
+            <thead className="table-head-row sticky top-0 z-10">
               <tr>
                 <th className="table-head-cell">#</th>
                 <th className="table-head-cell">Title</th>
@@ -303,7 +304,7 @@ export default function CourseMaterialsPage() {
             </thead>
             <tbody>
               {g.items.map((m, i) => (
-                <tr key={m.id} className="table-row">
+                <tr key={m.id} className="table-row bg-white">
                   <td className="table-cell text-text-tertiary">{i + 1}</td>
                   <td className="table-cell">{m.title}</td>
                   <td className="table-cell text-gray-500 max-w-xs truncate">{m.description}</td>
@@ -331,6 +332,7 @@ export default function CourseMaterialsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       ))}
       {filteredGroups.length === 0 && (

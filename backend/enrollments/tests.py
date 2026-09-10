@@ -338,8 +338,8 @@ class EnrollmentClientFilterTests(APITestCase):
     def test_client_filter_returns_only_that_clients_enrollments(self):
         admin = get_user_model().objects.create_user(username='admin_enrollment_client_filter', password='x', is_staff=True)
         trainer = _make_trainer(username='trainer_enrollment_client_filter')
-        client_a = Client.objects.create(company_name='Filter Co A', contact_phone='1', rate_per_class=Decimal('200'))
-        client_b = Client.objects.create(company_name='Filter Co B', contact_phone='2', rate_per_class=Decimal('200'))
+        client_a = Client.objects.create(company_name='Filter Co A', phone='1', rate_per_class=Decimal('200'))
+        client_b = Client.objects.create(company_name='Filter Co B', phone='2', rate_per_class=Decimal('200'))
         course = Course.objects.create(name='Filter Course', total_classes=24)
 
         student_a = Student.objects.create(name='Kid A', grade='5', source_type='B2B', client=client_a)
@@ -490,7 +490,7 @@ class RateCorrectionEditTests(APITestCase):
         self.assertEqual(enrollment.trainer_rate_per_class, Decimal('150.00'))
 
     def test_can_correct_a_mistyped_client_rate_for_a_b2b_student(self):
-        client_obj = Client.objects.create(company_name='Rate Correction Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Rate Correction Co', phone='123', rate_per_class=Decimal('200'))
         enrollment = _make_enrollment(self.trainer, source_type='B2B')
         enrollment.student.client = client_obj
         enrollment.student.save(update_fields=['client'])
@@ -911,11 +911,11 @@ class MyClientEnrollmentReportViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='client_report_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Client Report Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Client Report Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_client_report_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Client Report Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Client Report Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
 
         self.student = Student.objects.create(name='Report Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -957,11 +957,11 @@ class MyClientEnrollmentsViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='client_enrollments_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Client Enrollments Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Client Enrollments Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_client_enrollments_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Client Enrollments Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Client Enrollments Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
         self.factory = APIRequestFactory()
 
@@ -1031,11 +1031,11 @@ class MyClientEnrollmentCertificateViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='client_cert_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Client Cert Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Client Cert Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_client_cert_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Client Cert Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Client Cert Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
 
         self.student = Student.objects.create(name='Cert Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -1080,7 +1080,7 @@ class EnrollmentRateChangeGuardTests(TestCase):
 
     def setUp(self):
         self.trainer = _make_trainer('rate_guard_trainer')
-        self.client_obj = Client.objects.create(company_name='Rate Guard Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Rate Guard Co', phone='123', rate_per_class=Decimal('200'))
         self.course = Course.objects.create(name='Rate Guard Course', total_classes=24)
         self.b2b_student = Student.objects.create(name='Rate Guard Kid', grade='5', source_type='B2B', client=self.client_obj)
         self.enrollment = Enrollment.objects.create(

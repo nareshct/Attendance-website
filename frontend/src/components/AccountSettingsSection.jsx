@@ -1,26 +1,59 @@
 import { useEffect, useState } from 'react'
-import { changePassword, getMe, updateEmail } from '../api/client'
-import { Alert } from '../components/Alert'
-import { Card } from '../components/Card'
+import { useApi } from '../hooks/useApi'
 import { useAuth } from '../hooks/useAuth'
+import { Alert } from './Alert'
+import { Button } from './Button'
+import { Modal } from './Modal'
 
-export default function ChangePasswordPage() {
-  const { auth, updateToken } = useAuth()
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+// Self-contained (fetches its own /api/auth/me/ for the recovery email) so it
+// can be dropped into any role's Profile page without that page needing to
+// know or pass through its own differently-shaped profile object.
+export function AccountSettingsSection() {
+  const api = useApi()
+  const { updateToken } = useAuth()
 
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [emailSuccess, setEmailSuccess] = useState(false)
   const [savingEmail, setSavingEmail] = useState(false)
+  const [showEmailModal, setShowEmailModal] = useState(false)
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwError, setPwError] = useState('')
+  const [pwSuccess, setPwSuccess] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [showPasswordModal, setShowPasswordModal] = useState(false)
 
   useEffect(() => {
-    getMe(auth.token).then((data) => setEmail(data.email)).catch((err) => setEmailError(err.message))
-  }, [auth.token])
+    let cancelled = false
+    api('/api/auth/me/')
+      .then((data) => {
+        if (!cancelled) setEmail(data.email)
+      })
+      .catch((err) => {
+        if (!cancelled) setEmailError(err.message)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [api])
+
+  function closeEmailModal() {
+    setShowEmailModal(false)
+    setEmailError('')
+    setEmailSuccess(false)
+  }
+
+  function closePasswordModal() {
+    setShowPasswordModal(false)
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setPwError('')
+    setPwSuccess(false)
+  }
 
   async function handleSaveEmail(e) {
     e.preventDefault()
@@ -28,7 +61,7 @@ export default function ChangePasswordPage() {
     setEmailSuccess(false)
     setSavingEmail(true)
     try {
-      const result = await updateEmail(auth.token, email)
+      const result = await api('/api/auth/update-email/', { method: 'POST', body: { email } })
       setEmail(result.email)
       setEmailSuccess(true)
     } catch (err) {
@@ -38,37 +71,40 @@ export default function ChangePasswordPage() {
     }
   }
 
-  async function handleSubmit(e) {
+  async function handleChangePassword(e) {
     e.preventDefault()
-    setError('')
-    setSuccess(false)
+    setPwError('')
+    setPwSuccess(false)
 
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match.')
+      setPwError('New password and confirmation do not match.')
       return
     }
 
     setSubmitting(true)
     try {
-      const result = await changePassword(auth.token, currentPassword, newPassword)
+      const result = await api('/api/auth/change-password/', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      })
       updateToken(result.token)
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setSuccess(true)
+      setPwSuccess(true)
     } catch (err) {
-      setError(err.message)
+      setPwError(err.message)
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Account Settings</h1>
+    <div className="flex flex-wrap gap-3">
+      <Button variant="secondary" onClick={() => setShowEmailModal(true)}>Update email</Button>
+      <Button variant="secondary" onClick={() => setShowPasswordModal(true)}>Change password</Button>
 
-      <Card className="max-w-sm mb-6">
-        <h2 className="text-sm font-semibold text-navy mb-1">Recovery email</h2>
+      <Modal open={showEmailModal} onClose={closeEmailModal} title="Recovery email">
         <p className="text-xs text-gray-500 mb-4">
           Used for "Forgot password?" — set this now so you're never locked out later.
         </p>
@@ -83,19 +119,14 @@ export default function ChangePasswordPage() {
           />
           <Alert>{emailError}</Alert>
           {emailSuccess && <p className="text-sm text-brand-green">Email saved.</p>}
-          <button
-            disabled={savingEmail}
-            type="submit"
-            className="w-full rounded-lg bg-brand-green text-white font-medium py-2 hover:bg-green-800 disabled:opacity-60"
-          >
+          <Button disabled={savingEmail} type="submit" variant="success" className="w-full">
             {savingEmail ? 'Saving…' : 'Save email'}
-          </button>
+          </Button>
         </form>
-      </Card>
+      </Modal>
 
-      <h2 className="text-lg font-semibold text-navy mb-3">Change Password</h2>
-      <Card className="max-w-sm">
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <Modal open={showPasswordModal} onClose={closePasswordModal} title="Change password">
+        <form onSubmit={handleChangePassword} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Current password</label>
             <input
@@ -130,18 +161,14 @@ export default function ChangePasswordPage() {
             />
           </div>
 
-          <Alert>{error}</Alert>
-          {success && <p className="text-sm text-brand-green">Password changed successfully.</p>}
+          <Alert>{pwError}</Alert>
+          {pwSuccess && <p className="text-sm text-brand-green">Password changed successfully.</p>}
 
-          <button
-            disabled={submitting}
-            type="submit"
-            className="w-full rounded-lg bg-brand-blue text-white font-medium py-2 hover:bg-blue-800 disabled:opacity-60"
-          >
+          <Button disabled={submitting} type="submit" className="w-full">
             {submitting ? 'Saving…' : 'Change password'}
-          </button>
+          </Button>
         </form>
-      </Card>
+      </Modal>
     </div>
   )
 }

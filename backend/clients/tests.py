@@ -44,7 +44,7 @@ class ClientHardDeleteBlockedTests(APITestCase):
 
     def test_delete_is_not_allowed(self):
         admin = get_user_model().objects.create_user(username='admin_no_delete_client', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Keep Me Inc', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Keep Me Inc', phone='123', rate_per_class=Decimal('200'))
         factory = APIRequestFactory()
 
         request = factory.delete(f'/api/clients/{client_obj.id}/')
@@ -57,7 +57,7 @@ class ClientHardDeleteBlockedTests(APITestCase):
 
 class ClientRateValidationTests(APITestCase):
     def test_negative_rate_per_class_is_rejected(self):
-        serializer = ClientSerializer(data={'company_name': 'Bad Co', 'contact_phone': '123', 'rate_per_class': '-500.00'})
+        serializer = ClientSerializer(data={'company_name': 'Bad Co', 'phone': '123', 'rate_per_class': '-500.00'})
         self.assertFalse(serializer.is_valid())
         self.assertIn('rate_per_class', serializer.errors)
 
@@ -69,7 +69,7 @@ class InvalidIntQueryParamsReturn400Tests(APITestCase):
 
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_bad_query_params', password='x', is_staff=True)
-        self.client_obj = Client.objects.create(company_name='Bad Params Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Bad Params Co', phone='123', rate_per_class=Decimal('200'))
         self.factory = APIRequestFactory()
 
     def test_earnings_history_rejects_a_malformed_limit(self):
@@ -99,7 +99,7 @@ class ClientLogoTaglineTests(APITestCase):
 
     def _create(self, admin, **extra):
         factory = APIRequestFactory()
-        data = {'company_name': 'Logo Co', 'contact_phone': '123', 'rate_per_class': '200', **extra}
+        data = {'company_name': 'Logo Co', 'phone': '123', 'rate_per_class': '200', **extra}
         request = factory.post('/api/clients/', data=data, format='multipart')
         force_authenticate(request, user=admin)
         return ClientViewSet.as_view({'post': 'create'})(request)
@@ -120,7 +120,7 @@ class ClientLogoTaglineTests(APITestCase):
         self.assertEqual(response.data['tagline'], '')
 
     def test_can_update_tagline_and_logo_via_multipart_patch(self):
-        client_obj = Client.objects.create(company_name='Patch Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Patch Co', phone='123', rate_per_class=Decimal('200'))
         factory = APIRequestFactory()
         request = factory.patch(
             f'/api/clients/{client_obj.id}/',
@@ -146,7 +146,7 @@ class ClientLogoTaglineTests(APITestCase):
     def test_can_remove_an_existing_logo(self):
         # A multipart PATCH has no native way to send "clear this field" — remove_logo
         # is the explicit signal for it. See ClientSerializer.update().
-        client_obj = Client.objects.create(company_name='Remove Logo Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Remove Logo Co', phone='123', rate_per_class=Decimal('200'))
         client_obj.logo = _tiny_png()
         client_obj.save()
         self.assertTrue(client_obj.logo)
@@ -169,7 +169,7 @@ class ClientLogoTaglineTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
 
     def test_sending_a_new_logo_wins_over_remove_logo_in_the_same_request(self):
-        client_obj = Client.objects.create(company_name='Both Fields Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Both Fields Co', phone='123', rate_per_class=Decimal('200'))
         client_obj.logo = _tiny_png('old.png')
         client_obj.save()
 
@@ -187,7 +187,7 @@ class ClientLogoTaglineTests(APITestCase):
         self.assertIn('new', client_obj.logo.name)
 
     def test_omitting_remove_logo_leaves_an_existing_logo_untouched(self):
-        client_obj = Client.objects.create(company_name='Untouched Logo Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Untouched Logo Co', phone='123', rate_per_class=Decimal('200'))
         client_obj.logo = _tiny_png()
         client_obj.save()
 
@@ -213,7 +213,7 @@ class ClientSummaryIncludesArchivedClientsTests(APITestCase):
     def test_archived_clients_pending_invoice_still_counts(self):
         admin = get_user_model().objects.create_user(username='admin_summary_archived', password='x', is_staff=True)
         client_obj = Client.objects.create(
-            company_name='Archived Co', contact_phone='123', rate_per_class=Decimal('200'), status='archived',
+            company_name='Archived Co', phone='123', rate_per_class=Decimal('200'), status='archived',
         )
         cycle = BillingCycle.objects.create(
             cycle_start=date.today() - timedelta(days=30), cycle_end=date.today() - timedelta(days=16), status='closed',
@@ -236,7 +236,7 @@ class ClientArchiveBlockersTests(APITestCase):
 
     def test_reports_active_students_and_pending_invoices(self):
         admin = get_user_model().objects.create_user(username='admin_client_blockers', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Blocked Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Blocked Co', phone='123', rate_per_class=Decimal('200'))
         trainer_user = get_user_model().objects.create_user(username='trainer_client_blockers', password='x')
         trainer = Trainer.objects.create(user=trainer_user, name='T One', phone_number='1', place='X', default_rate_per_class=Decimal('100'))
         course = Course.objects.create(name='Blockers Course', total_classes=10)
@@ -267,7 +267,7 @@ class ClientArchiveBlockersTests(APITestCase):
 
     def test_reports_nothing_for_a_clean_client(self):
         admin = get_user_model().objects.create_user(username='admin_client_blockers_clean', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Clean Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Clean Co', phone='123', rate_per_class=Decimal('200'))
 
         factory = APIRequestFactory()
         request = factory.get(f'/api/clients/{client_obj.id}/archive-blockers/')
@@ -294,7 +294,7 @@ class ClientArchiveHardBlockTests(APITestCase):
 
     def test_active_student_blocks_archive(self):
         admin = get_user_model().objects.create_user(username='admin_archive_block_student', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Has Student Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Has Student Co', phone='123', rate_per_class=Decimal('200'))
         Student.objects.create(name='Active Kid', grade='5', source_type='B2B', client=client_obj, status='active')
 
         response = self._archive(client_obj, admin)
@@ -305,7 +305,7 @@ class ClientArchiveHardBlockTests(APITestCase):
 
     def test_pending_invoice_blocks_archive(self):
         admin = get_user_model().objects.create_user(username='admin_archive_block_invoice', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Has Invoice Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Has Invoice Co', phone='123', rate_per_class=Decimal('200'))
         cycle = BillingCycle.objects.create(
             cycle_start=date.today() - timedelta(days=30), cycle_end=date.today() - timedelta(days=16), status='closed',
         )
@@ -319,7 +319,7 @@ class ClientArchiveHardBlockTests(APITestCase):
 
     def test_clean_client_archives_successfully(self):
         admin = get_user_model().objects.create_user(username='admin_archive_clean', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Clean Archive Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Clean Archive Co', phone='123', rate_per_class=Decimal('200'))
 
         response = self._archive(client_obj, admin)
 
@@ -329,7 +329,7 @@ class ClientArchiveHardBlockTests(APITestCase):
 
     def test_archive_and_unarchive_are_written_to_the_audit_log(self):
         admin = get_user_model().objects.create_user(username='admin_client_archive_audit', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='Audited Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Audited Co', phone='123', rate_per_class=Decimal('200'))
 
         self._archive(client_obj, admin)
         factory = APIRequestFactory()
@@ -355,7 +355,7 @@ class ClientEarningsShowsEveryOpenCycleTests(APITestCase):
             user=trainer_user, name='Stale Cycle Client Trainer', phone_number='1', place='X', default_rate_per_class=Decimal('100'),
         )
         self.admin = get_user_model().objects.create_user(username='admin_stale_cycle_client', password='x', is_staff=True)
-        self.client_obj = Client.objects.create(company_name='Stale Cycle Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Stale Cycle Co', phone='123', rate_per_class=Decimal('200'))
         course = Course.objects.create(name='Stale Cycle Client Course', total_classes=24)
         student = Student.objects.create(name='Stale Cycle Client Kid', grade='5', source_type='B2B', client=self.client_obj)
         enrollment = Enrollment.objects.create(
@@ -415,7 +415,7 @@ class ClientEarningsHistoryReopenedCycleTests(APITestCase):
         admin = get_user_model().objects.create_user(username='admin_earnings_history_reopen', password='x', is_staff=True)
         trainer_user = get_user_model().objects.create_user(username='trainer_earnings_history_reopen', password='x')
         trainer = Trainer.objects.create(user=trainer_user, name='T Hist', phone_number='1', place='X', default_rate_per_class=Decimal('100'))
-        client_obj = Client.objects.create(company_name='History Reopen Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='History Reopen Co', phone='123', rate_per_class=Decimal('200'))
         course = Course.objects.create(name='History Course', total_classes=24)
         student = Student.objects.create(name='History Kid', grade='5', source_type='B2B', client=client_obj)
         enrollment = Enrollment.objects.create(
@@ -449,7 +449,7 @@ class ClientEarningsHistoryReopenedCycleTests(APITestCase):
         admin = get_user_model().objects.create_user(username='admin_earnings_history_carried', password='x', is_staff=True)
         trainer_user = get_user_model().objects.create_user(username='trainer_earnings_history_carried', password='x')
         trainer = Trainer.objects.create(user=trainer_user, name='T Carried', phone_number='1', place='X', default_rate_per_class=Decimal('100'))
-        client_obj = Client.objects.create(company_name='Carried History Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='Carried History Co', phone='123', rate_per_class=Decimal('200'))
         course = Course.objects.create(name='Carried History Course', total_classes=24)
 
         source_cycle = BillingCycle.objects.create(cycle_start=date(2026, 1, 1), cycle_end=date(2026, 1, 15), status='closed')
@@ -481,7 +481,7 @@ class ClientLoginProvisioningTests(APITestCase):
 
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_client_login', password='x', is_staff=True)
-        self.client_obj = Client.objects.create(company_name='Set Up Login Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Set Up Login Co', phone='123', rate_per_class=Decimal('200'))
         self.factory = APIRequestFactory()
 
     def _set_up_login(self, username='client_user_1', password='ClientPass123!'):
@@ -547,7 +547,7 @@ class ClientResetPasswordTests(APITestCase):
         self.admin = get_user_model().objects.create_user(username='admin_client_reset_pw', password='x', is_staff=True)
         self.user = get_user_model().objects.create_user(username='reset_me_client', password='oldpw12345')
         self.client_obj = Client.objects.create(
-            company_name='Reset Me Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.user,
+            company_name='Reset Me Co', phone='123', rate_per_class=Decimal('200'), user=self.user,
         )
         self.factory = APIRequestFactory()
 
@@ -569,7 +569,7 @@ class ClientResetPasswordTests(APITestCase):
         self.assertTrue(AuditLog.objects.filter(action='client_reset_password').exists())
 
     def test_reset_on_a_client_with_no_login_yet_fails_cleanly(self):
-        no_login_client = Client.objects.create(company_name='No Login Co', contact_phone='123', rate_per_class=Decimal('200'))
+        no_login_client = Client.objects.create(company_name='No Login Co', phone='123', rate_per_class=Decimal('200'))
         request = self.factory.post(f'/api/clients/{no_login_client.id}/reset-password/', {
             'new_password': 'BrandNewPass456!',
         }, format='json')
@@ -599,7 +599,7 @@ class ClientArchiveLoginTests(APITestCase):
         admin = get_user_model().objects.create_user(username='admin_archive_client_login', password='x', is_staff=True)
         user = get_user_model().objects.create_user(username='archive_me_client', password='pw12345')
         client_obj = Client.objects.create(
-            company_name='Archive Login Co', contact_phone='123', rate_per_class=Decimal('200'), user=user,
+            company_name='Archive Login Co', phone='123', rate_per_class=Decimal('200'), user=user,
         )
         token = AuthToken.objects.create(user=user)
         api_client = APIClient()
@@ -617,7 +617,7 @@ class ClientArchiveLoginTests(APITestCase):
         admin = get_user_model().objects.create_user(username='admin_unarchive_client_login', password='x', is_staff=True)
         user = get_user_model().objects.create_user(username='unarchive_me_client', password='pw12345')
         client_obj = Client.objects.create(
-            company_name='Unarchive Login Co', contact_phone='123', rate_per_class=Decimal('200'), user=user,
+            company_name='Unarchive Login Co', phone='123', rate_per_class=Decimal('200'), user=user,
         )
         self._archive(client_obj, admin)
         response = self._unarchive(client_obj, admin)
@@ -629,7 +629,7 @@ class ClientArchiveLoginTests(APITestCase):
         """The common case — most clients never get a login at all (see
         ClientLoginProvisioningTests) — must not crash on None.is_active."""
         admin = get_user_model().objects.create_user(username='admin_archive_no_login', password='x', is_staff=True)
-        client_obj = Client.objects.create(company_name='No Login Archive Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='No Login Archive Co', phone='123', rate_per_class=Decimal('200'))
 
         response = self._archive(client_obj, admin)
 
@@ -642,7 +642,7 @@ class MyClientProfileViewTests(APITestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='profile_view_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Profile View Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.user,
+            company_name='Profile View Co', phone='123', rate_per_class=Decimal('200'), user=self.user,
         )
         self.factory = APIRequestFactory()
 
@@ -675,11 +675,11 @@ class MyClientStudentsViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='students_view_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Students View Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Students View Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_students_view_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Students View Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Students View Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
         self.factory = APIRequestFactory()
 
@@ -747,11 +747,11 @@ class MyClientStudentDetailViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='student_detail_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='Student Detail Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='Student Detail Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_student_detail_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other Student Detail Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other Student Detail Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
         self.factory = APIRequestFactory()
 

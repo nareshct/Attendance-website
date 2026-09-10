@@ -90,7 +90,7 @@ class LoginViewTests(TestCase):
 
     def test_client_login_returns_client_role(self):
         user = get_user_model().objects.create_user(username='login_client_user', password='CorrectPass123!')
-        Client.objects.create(company_name='Login Client Co', contact_phone='123', rate_per_class=200, user=user)
+        Client.objects.create(company_name='Login Client Co', phone='123', rate_per_class=200, user=user)
         request = self.factory.post('/api/auth/login/', {'username': 'login_client_user', 'password': 'CorrectPass123!'}, format='json')
         response = LoginView.as_view()(request)
         self.assertEqual(response.status_code, 200)
@@ -99,7 +99,7 @@ class LoginViewTests(TestCase):
 
     def test_client_login_logs_the_company_name_not_the_username(self):
         user = get_user_model().objects.create_user(username='login_client_audit_user', password='CorrectPass123!')
-        Client.objects.create(company_name='Audit Client Co', contact_phone='123', rate_per_class=200, user=user)
+        Client.objects.create(company_name='Audit Client Co', phone='123', rate_per_class=200, user=user)
         request = self.factory.post('/api/auth/login/', {'username': 'login_client_audit_user', 'password': 'CorrectPass123!'}, format='json')
         LoginView.as_view()(request)
         entry = AuditLog.objects.get(action='login', object_repr='Audit Client Co')
@@ -213,7 +213,7 @@ class MeViewTests(TestCase):
 
     def test_returns_client_profile_with_company_name_and_role(self):
         user = get_user_model().objects.create_user(username='me_client', password='x')
-        Client.objects.create(company_name='Me Client Co', contact_phone='123', rate_per_class=200, user=user)
+        Client.objects.create(company_name='Me Client Co', phone='123', rate_per_class=200, user=user)
         request = APIRequestFactory().get('/api/auth/me/')
         force_authenticate(request, user=user)
         response = MeView.as_view()(request)

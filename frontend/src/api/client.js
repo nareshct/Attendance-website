@@ -135,22 +135,6 @@ export function logout(token) {
   return apiRequest('/api/auth/logout/', { method: 'POST', token })
 }
 
-export function changePassword(token, currentPassword, newPassword) {
-  return apiRequest('/api/auth/change-password/', {
-    method: 'POST',
-    token,
-    body: { current_password: currentPassword, new_password: newPassword },
-  })
-}
-
-export function getMe(token) {
-  return apiRequest('/api/auth/me/', { token })
-}
-
-export function updateEmail(token, email) {
-  return apiRequest('/api/auth/update-email/', { method: 'POST', token, body: { email } })
-}
-
 export function requestPasswordReset(username) {
   return apiRequest('/api/auth/password-reset/', { method: 'POST', body: { username } })
 }

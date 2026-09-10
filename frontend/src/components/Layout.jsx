@@ -21,7 +21,7 @@ export default function Layout({ title, navItems, accentClass }) {
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="p-5 text-base font-semibold border-b border-white/10 truncate shrink-0">
+        <div className="p-3 text-base font-semibold border-b border-white/10 truncate shrink-0">
           {auth.role === 'trainer' || auth.role === 'client' ? `Hello, ${auth.name || auth.username}` : title}
         </div>
         <nav className="flex-1 p-3 space-y-0.5">
@@ -45,13 +45,6 @@ export default function Layout({ title, navItems, accentClass }) {
         </nav>
         <div className="p-4 border-t border-white/10 text-sm space-y-2">
           <div className="truncate text-white/80">{auth.username}</div>
-          <NavLink
-            to={`/${auth.role}/change-password`}
-            onClick={() => setMobileOpen(false)}
-            className="block w-full rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20 transition-colors duration-150 ease-out text-center"
-          >
-            Account settings
-          </NavLink>
           <button
             onClick={logout}
             className="w-full rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20 transition-colors duration-150 ease-out"

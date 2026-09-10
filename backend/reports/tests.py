@@ -36,7 +36,7 @@ class CsvFormulaInjectionEscapedTests(APITestCase):
             user=trainer_user, name='CSV Trainer', phone_number='0000000000', place='Here',
             default_rate_per_class=Decimal('100'),
         )
-        self.client_obj = Client.objects.create(company_name='CSV Client Co', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='CSV Client Co', phone='123', rate_per_class=Decimal('200'))
         course = Course.objects.create(name='CSV Course', total_classes=24, rate_per_class=Decimal('300'))
         self.student = Student.objects.create(name='CSV Kid', grade='5', source_type='B2B', client=self.client_obj)
         self.enrollment = Enrollment.objects.create(
@@ -94,7 +94,7 @@ class InvalidFilterParamsReturn400Tests(APITestCase):
 
     def setUp(self):
         self.admin = get_user_model().objects.create_user(username='admin_bad_filters', password='x', is_staff=True)
-        self.client_obj = Client.objects.create(company_name='Bad Filter Client', contact_phone='123', rate_per_class=Decimal('200'))
+        self.client_obj = Client.objects.create(company_name='Bad Filter Client', phone='123', rate_per_class=Decimal('200'))
         self.factory = APIRequestFactory()
 
     def test_payouts_report_rejects_a_non_numeric_trainer_id(self):
@@ -149,11 +149,11 @@ class MyClientAttendanceReportViewTests(APITestCase):
 
         self.client_user = get_user_model().objects.create_user(username='my_client_csv_client', password='x')
         self.client_obj = Client.objects.create(
-            company_name='My Client CSV Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.client_user,
+            company_name='My Client CSV Co', phone='123', rate_per_class=Decimal('200'), user=self.client_user,
         )
         self.other_client_user = get_user_model().objects.create_user(username='other_my_client_csv_client', password='x')
         self.other_client = Client.objects.create(
-            company_name='Other My Client CSV Co', contact_phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
+            company_name='Other My Client CSV Co', phone='123', rate_per_class=Decimal('200'), user=self.other_client_user,
         )
 
         self.student = Student.objects.create(name='CSV Export Kid', grade='5', source_type='B2B', client=self.client_obj)
@@ -224,7 +224,7 @@ class MyAttendanceReportViewTests(APITestCase):
             user=other_trainer_user, name='Other Trainer', phone_number='2', place='X', default_rate_per_class=Decimal('100'),
         )
         self.course = Course.objects.create(name='My Attendance CSV Course', total_classes=24)
-        client_obj = Client.objects.create(company_name='My Attendance CSV Co', contact_phone='123', rate_per_class=Decimal('200'))
+        client_obj = Client.objects.create(company_name='My Attendance CSV Co', phone='123', rate_per_class=Decimal('200'))
         self.student = Student.objects.create(name='Attendance CSV Kid', grade='5', source_type='B2B', client=client_obj)
 
         self.enrollment = Enrollment.objects.create(

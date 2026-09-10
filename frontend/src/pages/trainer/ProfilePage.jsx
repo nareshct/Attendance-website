@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AccountSettingsSection } from '../../components/AccountSettingsSection'
 import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { useApi } from '../../hooks/useApi'
@@ -27,13 +28,16 @@ export default function TrainerProfilePage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">{profile.name}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="text-2xl font-semibold text-navy">{profile.name}</h1>
+        <AccountSettingsSection />
+      </div>
 
       <Card className="mb-6">
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-          <div><dt className="text-text-secondary">Trainer ID</dt><dd className="font-mono">{profile.trainer_id}</dd></div>
           <div><dt className="text-text-secondary">Phone</dt><dd>{profile.phone_number}</dd></div>
           <div><dt className="text-text-secondary">Place</dt><dd>{profile.place}</dd></div>
+          <div><dt className="text-text-secondary">Email</dt><dd>{profile.email || '—'}</dd></div>
           <div>
             <dt className="text-text-secondary">Default rate per class</dt>
             <dd>{profile.default_rate_per_class != null ? `₹${profile.default_rate_per_class}` : '—'}</dd>

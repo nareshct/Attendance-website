@@ -24,6 +24,9 @@ class TrainerCourseRateInputSerializer(serializers.Serializer):
 class TrainerSerializer(serializers.ModelSerializer):
     username = serializers.CharField(write_only=True, required=False)
     password = serializers.CharField(write_only=True, required=False, style={'input_type': 'password'})
+    # The trainer's own recovery email (see config.views.UpdateEmailView) — lives on the
+    # linked User, not Trainer itself, same reasoning as MeView's email field.
+    email = serializers.CharField(source='user.email', read_only=True)
     course_rates = TrainerCourseRateSerializer(many=True, read_only=True)
     rates = TrainerCourseRateInputSerializer(many=True, write_only=True, required=False)
     # Annotated on TrainerViewSet.get_queryset() — fall back to a live query for callers
@@ -36,7 +39,7 @@ class TrainerSerializer(serializers.ModelSerializer):
         model = Trainer
         fields = [
             'id', 'trainer_id', 'name', 'phone_number', 'place', 'status', 'default_rate_per_class',
-            'username', 'password', 'course_rates', 'rates', 'active_student_count', 'payout_pending',
+            'username', 'password', 'email', 'course_rates', 'rates', 'active_student_count', 'payout_pending',
             'enrollment_rate_overrides',
         ]
         read_only_fields = ['trainer_id', 'status']

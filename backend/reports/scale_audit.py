@@ -72,7 +72,7 @@ class ScaleAuditTests(TestCase):
         ]
         cls.clients = [
             Client.objects.create(
-                company_name=f'Client School {i}', contact_phone=f'8{i:09d}',
+                company_name=f'Client School {i}', phone=f'8{i:09d}',
                 rate_per_class=Decimal(random.choice([200, 250, 300, 350])),
             )
             for i in range(N_CLIENTS)

@@ -182,7 +182,7 @@ def render_invoice_pdf(invoice):
     contact_style = ParagraphStyle('Contact', fontName='Helvetica', fontSize=9.5, textColor=TEXT_GREY)
 
     bill_to_block = [Paragraph('BILL TO', bill_to_label_style), Paragraph(escape(client.company_name), client_name_style)]
-    contact_bits = [escape(v) for v in (client.contact_phone, client.contact_email) if v]
+    contact_bits = [escape(v) for v in (client.phone, client.email) if v]
     if contact_bits:
         bill_to_block.append(Paragraph(' &nbsp;·&nbsp; '.join(contact_bits), contact_style))
 

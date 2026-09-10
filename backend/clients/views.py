@@ -34,7 +34,7 @@ class ClientViewSet(ModelViewSet):
     # server-side search pattern as TrainerViewSet/StudentViewSet, used by both the
     # Clients list page and any async-search client picker (see SearchableSelect).
     filter_backends = [filters.SearchFilter]
-    search_fields = ['company_name', 'contact_phone']
+    search_fields = ['company_name', 'phone']
     # No DELETE — clients are only ever archived (see archive/unarchive below), never
     # hard-deleted, so their students'/invoices' history can never be lost.
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']

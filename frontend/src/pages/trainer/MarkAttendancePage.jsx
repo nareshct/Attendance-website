@@ -261,9 +261,10 @@ export default function MarkAttendancePage() {
       {requests.some((r) => r.status === 'pending') && (
         <>
           <h2 className="text-lg font-semibold text-navy mb-3">Approval requests</h2>
-          <Card className="p-0 overflow-x-auto mb-8">
+          <Card className="p-0 mb-8">
+            <div className="overflow-auto max-h-[28rem]">
             <table className="table">
-              <thead className="table-head-row">
+              <thead className="table-head-row sticky top-0 z-10">
                 <tr>
                   <th className="table-head-cell">#</th>
                   <th className="table-head-cell">Date</th>
@@ -276,7 +277,7 @@ export default function MarkAttendancePage() {
               </thead>
               <tbody>
                 {requests.map((r, i) => (
-                  <tr key={r.id} className="table-row">
+                  <tr key={r.id} className="table-row bg-white">
                     <td className="table-cell text-text-tertiary">{i + 1}</td>
                     <td className="table-cell">{formatDate(r.date)}</td>
                     <td className="table-cell">{r.student_name}</td>
@@ -290,6 +291,7 @@ export default function MarkAttendancePage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
         </>
       )}

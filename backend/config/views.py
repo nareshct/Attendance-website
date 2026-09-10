@@ -287,7 +287,7 @@ class SearchView(APIView):
                 'type': 'client',
                 'id': client.id,
                 'label': client.company_name,
-                'sublabel': client.contact_phone,
+                'sublabel': client.phone,
             })
 
         return Response(results)

@@ -32,8 +32,8 @@ class Client(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='client',
     )
     company_name = models.CharField(max_length=255)
-    contact_phone = models.CharField(max_length=20)
-    contact_email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
     rate_per_class = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
         help_text='Amount this client pays us per class attended by their students.',
