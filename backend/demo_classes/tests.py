@@ -137,6 +137,42 @@ class DemoClassActionTests(TestCase):
         self.assertFalse(DemoClass.objects.filter(pk=demo.pk).exists())
 
 
+class DemoClassQualifiedCoursesTests(TestCase):
+    """Mirrors EnrollmentTrainerQualifiedCoursesTests (enrollments/tests.py) —
+    Trainer.qualified_courses restricts which course a trainer can be booked for on a
+    demo class too, only once an admin has actually opted them into a specific list."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='demo_qc_admin', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='demo_qc_trainer')
+        self.course_a = Course.objects.create(name='Demo QC Course A', total_classes=24)
+        self.course_b = Course.objects.create(name='Demo QC Course B', total_classes=24)
+        self.student = Student.objects.create(name='Demo QC Kid', grade='5', source_type='B2C')
+        self.factory = APIRequestFactory()
+
+    def _create(self, course):
+        request = self.factory.post('/api/demo-classes/', {
+            'student': self.student.id, 'course': course.id, 'trainer': self.trainer.id,
+            'date': '2026-09-20', 'time': '11:00',
+        }, format='json')
+        force_authenticate(request, user=self.admin)
+        return DemoClassViewSet.as_view({'post': 'create'})(request)
+
+    def test_unrestricted_trainer_can_be_booked_for_any_course(self):
+        response = self._create(self.course_a)
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_trainer_qualified_for_the_course_is_allowed(self):
+        self.trainer.qualified_courses.set([self.course_a])
+        response = self._create(self.course_a)
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_trainer_not_qualified_for_the_course_is_rejected(self):
+        self.trainer.qualified_courses.set([self.course_b])
+        response = self._create(self.course_a)
+        self.assertEqual(response.status_code, 400)
+
+
 class DemoClassTrainerScopingTests(TestCase):
     def setUp(self):
         self.trainer_a = _make_trainer(username='trainer_a')

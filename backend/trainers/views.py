@@ -56,13 +56,24 @@ class TrainerViewSet(ModelViewSet):
             Payout.objects.filter(trainer=OuterRef('pk'), paid_status='pending')
             .order_by().values('trainer').annotate(total=Sum('total_amount')).values('total')
         )
-        qs = Trainer.objects.all().order_by('name').prefetch_related('course_rates').annotate(
+        qs = Trainer.objects.all().order_by('name').prefetch_related('course_rates', 'qualified_courses').annotate(
             active_student_count=Count('enrollments', filter=Q(enrollments__status__in=['ongoing', 'paused'])),
             pending_payout_amount=Coalesce(Subquery(pending_payouts), Decimal('0.00')),
         )
         status_param = self.request.query_params.get('status')
         if status_param:
             qs = qs.filter(status=status_param)
+        course_param = self.request.query_params.get('course')
+        if course_param:
+            # Exists(), not a direct qualified_courses__id filter — joining straight
+            # against qualified_courses here would multiply rows before the
+            # active_student_count annotation aggregates, the same fan-out bug the
+            # pending_payout_amount Subquery above already avoids. A trainer with no
+            # qualified_courses set at all is unrestricted (matches every course — see
+            # the model field comment), hence the OR on has_no_qualified_courses.
+            has_this_course = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__id=course_param)
+            has_no_qualified_courses = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__isnull=True)
+            qs = qs.filter(Q(pk__in=Subquery(has_this_course.values('pk'))) | Q(pk__in=Subquery(has_no_qualified_courses.values('pk'))))
         return qs
 
     def perform_create(self, serializer):

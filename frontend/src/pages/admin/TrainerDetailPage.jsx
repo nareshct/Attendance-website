@@ -198,10 +198,20 @@ export default function TrainerDetailPage() {
       phone_number: trainer.phone_number,
       place: trainer.place,
       default_rate_per_class: trainer.default_rate_per_class ?? '',
+      qualified_courses: trainer.qualified_courses,
     })
     setProfileError('')
     setRateError('')
     setEditingProfile(true)
+  }
+
+  function toggleProfileQualifiedCourse(courseId) {
+    setProfileForm((f) => ({
+      ...f,
+      qualified_courses: f.qualified_courses.includes(courseId)
+        ? f.qualified_courses.filter((c) => c !== courseId)
+        : [...f.qualified_courses, courseId],
+    }))
   }
 
   function closeEditProfile() {
@@ -394,6 +404,13 @@ export default function TrainerDetailPage() {
           </div>
         </dl>
 
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <h3 className="text-sm font-semibold text-navy mb-2">Courses this trainer can teach</h3>
+          <p className="text-sm text-text-secondary">
+            {trainer.qualified_course_names.length > 0 ? trainer.qualified_course_names.join(', ') : 'All courses'}
+          </p>
+        </div>
+
         {trainer.course_rates.length > 0 && (
           <div className="mt-4 pt-4 border-t border-gray-100">
             <h3 className="text-sm font-semibold text-navy mb-2">Course-specific overrides</h3>
@@ -494,6 +511,26 @@ export default function TrainerDetailPage() {
               onChange={(e) => setProfileForm({ ...profileForm, default_rate_per_class: e.target.value })}
               className="input"
             />
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-xs text-text-secondary mb-1">Courses this trainer can teach</label>
+            <p className="text-xs text-text-tertiary mb-2">Leave none selected to allow every course.</p>
+            <div className="flex flex-wrap gap-2">
+              {courses.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleProfileQualifiedCourse(c.id)}
+                  className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                    profileForm?.qualified_courses.includes(c.id)
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
           </div>
           <Alert className="sm:col-span-3">{profileError}</Alert>
           <div className="sm:col-span-3 flex justify-end gap-3">

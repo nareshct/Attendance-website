@@ -8,6 +8,7 @@ from rest_framework.test import APIRequestFactory, APITestCase, force_authentica
 from attendance.models import Attendance
 from attendance.views import AttendanceViewSet
 from audit.models import AuditLog
+from billing.models import BillingCycle
 from clients.models import Client
 from courses.models import Course
 from students.models import Student
@@ -644,6 +645,24 @@ class TransferActionTests(APITestCase):
         self.enrollment.refresh_from_db()
         self.assertEqual(self.enrollment.trainer_id, self.trainer.id)
 
+    def test_cannot_transfer_to_a_trainer_not_qualified_for_the_course(self):
+        other_course = Course.objects.create(name='Transfer QC Other Course', total_classes=24)
+        self.new_trainer.qualified_courses.set([other_course])
+
+        response = self._transfer(self.new_trainer.id)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('not listed as qualified', str(response.data))
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.trainer_id, self.trainer.id)
+
+    def test_can_transfer_to_a_trainer_qualified_for_the_course(self):
+        self.new_trainer.qualified_courses.set([self.enrollment.course])
+
+        response = self._transfer(self.new_trainer.id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.enrollment.refresh_from_db()
+        self.assertEqual(self.enrollment.trainer_id, self.new_trainer.id)
+
 
 class WithdrawActionTests(APITestCase):
     def setUp(self):
@@ -733,6 +752,21 @@ class AssignSubstituteActionTests(APITestCase):
         response = self._assign(trainer=self.substitute.id, start_date='2026-02-01', end_date='2026-02-07')
         self.assertEqual(response.status_code, 400)
         self.assertFalse(SubstituteAssignment.objects.filter(enrollment=self.enrollment).exists())
+
+    def test_cannot_assign_a_substitute_not_qualified_for_the_course(self):
+        other_course = Course.objects.create(name='Substitute QC Other Course', total_classes=24)
+        self.substitute.qualified_courses.set([other_course])
+
+        response = self._assign(trainer=self.substitute.id, start_date='2026-02-01', end_date='2026-02-07')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('not listed as qualified', str(response.data))
+        self.assertFalse(SubstituteAssignment.objects.filter(enrollment=self.enrollment).exists())
+
+    def test_can_assign_a_substitute_qualified_for_the_course(self):
+        self.substitute.qualified_courses.set([self.enrollment.course])
+
+        response = self._assign(trainer=self.substitute.id, start_date='2026-02-01', end_date='2026-02-07')
+        self.assertEqual(response.status_code, 201, response.data)
 
 
 class InstallmentMarkPaidRevokeTests(APITestCase):
@@ -1072,11 +1106,12 @@ class MyClientEnrollmentCertificateViewTests(APITestCase):
 
 
 class EnrollmentRateChangeGuardTests(TestCase):
-    """trainer_rate_per_class/client_rate_per_class are read live by every revenue/
-    payout calculation for every already-taught class on this enrollment (see the
-    model field comment) — editing either after classes are recorded would
-    retroactively re-bill/re-pay those past sessions. Same guard shape as the
-    course-change block right above it in EnrollmentSerializer.validate()."""
+    """trainer_rate_per_class/client_rate_per_class stay freely editable at any time —
+    see EnrollmentSerializer.validate() for why a rate correction is always safe: it
+    only ever reprices the enrollment's current, still-open cycle (nothing there has
+    been paid/invoiced yet); a closed cycle's Payout/ClientInvoice/CycleRevenueSnapshot
+    rows are frozen at close time and can only be revisited via
+    BillingCycleViewSet.reopen(), which has its own paid/received checks."""
 
     def setUp(self):
         self.trainer = _make_trainer('rate_guard_trainer')
@@ -1089,25 +1124,47 @@ class EnrollmentRateChangeGuardTests(TestCase):
             trainer_rate_per_class=Decimal('100'), client_rate_per_class=Decimal('200'),
         )
 
-    def test_trainer_rate_cannot_change_once_classes_recorded(self):
+    def test_trainer_rate_can_change_while_classes_are_only_in_the_open_cycle(self):
+        BillingCycle.objects.create(cycle_start=datetime.date(2026, 1, 1), cycle_end=datetime.date(2026, 1, 15), status='open')
+        Attendance.objects.create(
+            enrollment=self.enrollment, date=datetime.date(2026, 1, 5), status='present', marked_by=self.trainer,
+        )
         self.enrollment.classes_completed = 1
         self.enrollment.save(update_fields=['classes_completed'])
 
         serializer = EnrollmentSerializer(
             instance=self.enrollment, data={'trainer_rate_per_class': '150.00'}, partial=True,
         )
-        self.assertFalse(serializer.is_valid())
-        self.assertIn('no longer be changed', str(serializer.errors))
+        self.assertTrue(serializer.is_valid(), serializer.errors)
 
-    def test_client_rate_cannot_change_once_classes_recorded(self):
+    def test_trainer_rate_can_still_change_once_an_old_class_is_in_a_closed_cycle(self):
+        # An enrollment that has lived past one cycle boundary (e.g. started months
+        # ago) shouldn't have its rate locked forever just because that old cycle
+        # closed — only today's cycle status/payout state matters.
+        BillingCycle.objects.create(cycle_start=datetime.date(2026, 1, 1), cycle_end=datetime.date(2026, 1, 15), status='closed')
+        Attendance.objects.create(
+            enrollment=self.enrollment, date=datetime.date(2026, 1, 5), status='present', marked_by=self.trainer,
+        )
+        self.enrollment.classes_completed = 1
+        self.enrollment.save(update_fields=['classes_completed'])
+
+        serializer = EnrollmentSerializer(
+            instance=self.enrollment, data={'trainer_rate_per_class': '150.00'}, partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_client_rate_can_still_change_once_an_old_class_is_in_a_closed_cycle(self):
+        BillingCycle.objects.create(cycle_start=datetime.date(2026, 1, 1), cycle_end=datetime.date(2026, 1, 15), status='closed')
+        Attendance.objects.create(
+            enrollment=self.enrollment, date=datetime.date(2026, 1, 5), status='present', marked_by=self.trainer,
+        )
         self.enrollment.classes_completed = 1
         self.enrollment.save(update_fields=['classes_completed'])
 
         serializer = EnrollmentSerializer(
             instance=self.enrollment, data={'client_rate_per_class': '250.00'}, partial=True,
         )
-        self.assertFalse(serializer.is_valid())
-        self.assertIn('no longer be changed', str(serializer.errors))
+        self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_rate_can_still_be_corrected_before_any_class_is_taught(self):
         serializer = EnrollmentSerializer(
@@ -1116,6 +1173,10 @@ class EnrollmentRateChangeGuardTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_saving_other_fields_without_touching_rate_is_unaffected(self):
+        BillingCycle.objects.create(cycle_start=datetime.date(2026, 1, 1), cycle_end=datetime.date(2026, 1, 15), status='closed')
+        Attendance.objects.create(
+            enrollment=self.enrollment, date=datetime.date(2026, 1, 5), status='present', marked_by=self.trainer,
+        )
         self.enrollment.classes_completed = 1
         self.enrollment.save(update_fields=['classes_completed'])
 
@@ -1123,6 +1184,43 @@ class EnrollmentRateChangeGuardTests(TestCase):
             instance=self.enrollment, data={'trainer_rate_per_class': '100.00'}, partial=True,
         )
         self.assertTrue(serializer.is_valid(), serializer.errors)
+
+
+class EnrollmentTrainerQualifiedCoursesTests(TestCase):
+    """Trainer.qualified_courses restricts which course a trainer can be assigned to
+    on an enrollment — but only once an admin has actually opted them into a specific
+    list (see EnrollmentSerializer.validate() and the model field comment)."""
+
+    def setUp(self):
+        self.trainer = _make_trainer('qc_enrollment_trainer')
+        self.course_a = Course.objects.create(name='QC Enrollment Course A', total_classes=24)
+        self.course_b = Course.objects.create(name='QC Enrollment Course B', total_classes=24)
+        self.client_obj = Client.objects.create(company_name='QC Enrollment Co', phone='123', rate_per_class=Decimal('200'))
+        self.student = Student.objects.create(name='QC Enrollment Kid', grade='5', source_type='B2B', client=self.client_obj)
+
+    def test_unrestricted_trainer_can_be_assigned_to_any_course(self):
+        serializer = EnrollmentSerializer(data={
+            'student': self.student.id, 'course': self.course_a.id, 'trainer': self.trainer.id,
+            'start_date': '2026-01-01', 'class_time': '10:00', 'class_days': 'MON', 'classes_total': 24,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_trainer_qualified_for_the_course_is_allowed(self):
+        self.trainer.qualified_courses.set([self.course_a])
+        serializer = EnrollmentSerializer(data={
+            'student': self.student.id, 'course': self.course_a.id, 'trainer': self.trainer.id,
+            'start_date': '2026-01-01', 'class_time': '10:00', 'class_days': 'MON', 'classes_total': 24,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_trainer_not_qualified_for_the_course_is_rejected(self):
+        self.trainer.qualified_courses.set([self.course_b])
+        serializer = EnrollmentSerializer(data={
+            'student': self.student.id, 'course': self.course_a.id, 'trainer': self.trainer.id,
+            'start_date': '2026-01-01', 'class_time': '10:00', 'class_days': 'MON', 'classes_total': 24,
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('not listed as qualified', str(serializer.errors))
 
 
 class FormatScheduleTests(TestCase):

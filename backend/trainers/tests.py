@@ -60,6 +60,91 @@ class TrainerSearchTests(APITestCase):
         self.assertEqual(names, ['Neha Suresh'])
 
 
+class TrainerQualifiedCoursesTests(APITestCase):
+    """Trainer.qualified_courses — which courses a trainer is actually qualified to
+    teach, independent of TrainerCourseRate (pricing, not capability). An empty list
+    means "not configured yet," so it's unrestricted — matches every course, same as
+    before this field existed."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='qc_admin', password='x', is_staff=True)
+        self.factory = APIRequestFactory()
+        self.course_a = Course.objects.create(name='QC Course A', total_classes=24)
+        self.course_b = Course.objects.create(name='QC Course B', total_classes=24)
+
+        unrestricted_user = get_user_model().objects.create_user(username='qc_unrestricted', password='x')
+        self.unrestricted = Trainer.objects.create(
+            user=unrestricted_user, name='QC Unrestricted', phone_number='1', place='x',
+            default_rate_per_class=Decimal('100'),
+        )
+
+        qualified_user = get_user_model().objects.create_user(username='qc_qualified', password='x')
+        self.qualified_for_a = Trainer.objects.create(
+            user=qualified_user, name='QC Qualified For A', phone_number='1', place='x',
+            default_rate_per_class=Decimal('100'),
+        )
+        self.qualified_for_a.qualified_courses.set([self.course_a])
+
+        other_user = get_user_model().objects.create_user(username='qc_other', password='x')
+        self.qualified_for_b = Trainer.objects.create(
+            user=other_user, name='QC Qualified For B', phone_number='1', place='x',
+            default_rate_per_class=Decimal('100'),
+        )
+        self.qualified_for_b.qualified_courses.set([self.course_b])
+
+    def _list(self, query_string=''):
+        request = self.factory.get(f'/api/trainers/{query_string}')
+        force_authenticate(request, user=self.admin)
+        return TrainerViewSet.as_view({'get': 'list'})(request)
+
+    def test_course_filter_includes_unrestricted_and_explicitly_qualified_trainers(self):
+        response = self._list(f'?course={self.course_a.id}')
+        names = {row['name'] for row in response.data['results']}
+        self.assertIn('QC Unrestricted', names)
+        self.assertIn('QC Qualified For A', names)
+        self.assertNotIn('QC Qualified For B', names)
+
+    def test_course_filter_does_not_inflate_active_student_count(self):
+        # Regression guard for the fan-out bug the pending_payout_amount Subquery
+        # elsewhere in this queryset already exists to avoid — joining straight
+        # against qualified_courses would multiply the Count('enrollments') annotation.
+        Enrollment.objects.create(
+            student=Student.objects.create(name='QC Kid', grade='5', source_type='B2C'),
+            course=self.course_a, trainer=self.unrestricted, start_date=datetime.date(2026, 1, 1),
+            class_time='10:00', class_days='MON', status='ongoing', trainer_rate_per_class=Decimal('100'),
+        )
+        response = self._list(f'?course={self.course_a.id}')
+        row = next(r for r in response.data['results'] if r['name'] == 'QC Unrestricted')
+        self.assertEqual(row['active_student_count'], 1)
+
+    def test_qualified_course_names_reflects_the_set_courses(self):
+        response = self._list()
+        row = next(r for r in response.data['results'] if r['name'] == 'QC Qualified For A')
+        self.assertEqual(row['qualified_course_names'], ['QC Course A'])
+
+    def test_create_sets_qualified_courses(self):
+        request = self.factory.post('/api/trainers/', {
+            'name': 'QC New Trainer', 'phone_number': '1', 'place': 'x',
+            'username': 'qc_new_trainer', 'password': 'x', 'default_rate_per_class': '100',
+            'qualified_courses': [self.course_a.id],
+        }, format='json')
+        force_authenticate(request, user=self.admin)
+        response = TrainerViewSet.as_view({'post': 'create'})(request)
+        self.assertEqual(response.status_code, 201, response.data)
+        trainer = Trainer.objects.get(name='QC New Trainer')
+        self.assertEqual(list(trainer.qualified_courses.values_list('id', flat=True)), [self.course_a.id])
+
+    def test_update_replaces_qualified_courses(self):
+        request = self.factory.patch(
+            f'/api/trainers/{self.qualified_for_a.id}/', {'qualified_courses': [self.course_b.id]}, format='json',
+        )
+        force_authenticate(request, user=self.admin)
+        response = TrainerViewSet.as_view({'patch': 'partial_update'})(request, pk=self.qualified_for_a.id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.qualified_for_a.refresh_from_db()
+        self.assertEqual(list(self.qualified_for_a.qualified_courses.values_list('id', flat=True)), [self.course_b.id])
+
+
 class TrainerHardDeleteBlockedTests(APITestCase):
     """Trainers are only ever archived, never hard-deleted — see
     TrainerViewSet.http_method_names and the archive/unarchive actions.

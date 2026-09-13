@@ -26,4 +26,13 @@ class DemoClassSerializer(serializers.ModelSerializer):
         # and editing it would rewrite that record after the fact.
         if self.instance is not None and self.instance.status != 'scheduled':
             raise serializers.ValidationError('Only a scheduled demo class can be edited.')
+
+        trainer = attrs.get('trainer') or getattr(self.instance, 'trainer', None)
+        course = attrs.get('course') or getattr(self.instance, 'course', None)
+        # An empty qualified_courses list means "not configured yet" — every course is
+        # allowed, same as EnrollmentSerializer's identical check.
+        if trainer and course and trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=course.pk).exists():
+            raise serializers.ValidationError(
+                f'{trainer.name} is not listed as qualified to teach {course.name}.'
+            )
         return attrs

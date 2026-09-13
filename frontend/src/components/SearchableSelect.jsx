@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
  * value/onChange work like a plain <select> — onChange also receives the matching
@@ -26,7 +27,9 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false)
   const [asyncOptions, setAsyncOptions] = useState([])
   const [searching, setSearching] = useState(false)
+  const [menuRect, setMenuRect] = useState(null)
   const containerRef = useRef(null)
+  const menuRef = useRef(null)
   const debounceRef = useRef(null)
   const requestIdRef = useRef(0)
 
@@ -36,7 +39,10 @@ export function SearchableSelect({
 
   useEffect(() => {
     function handleClickOutside(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        containerRef.current && !containerRef.current.contains(e.target) &&
+        (!menuRef.current || !menuRef.current.contains(e.target))
+      ) {
         setOpen(false)
         setQuery('')
       }
@@ -44,6 +50,28 @@ export function SearchableSelect({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  // The dropdown is portaled straight to <body> (see render below) so it's never
+  // clipped by a modal's own overflow-y-auto body — a short modal (e.g. Transfer
+  // enrollment, just one field) doesn't have enough natural content height to fit the
+  // list, which otherwise forced an awkward inner scrollbar instead of a normal
+  // floating dropdown. Position is tracked in viewport coordinates (matching
+  // getBoundingClientRect) since the portaled menu uses position: fixed.
+  useEffect(() => {
+    if (!open) return
+    function updateRect() {
+      if (!containerRef.current) return
+      const rect = containerRef.current.getBoundingClientRect()
+      setMenuRect({ top: rect.bottom + 6, left: rect.left, width: rect.width })
+    }
+    updateRect()
+    window.addEventListener('scroll', updateRect, true)
+    window.addEventListener('resize', updateRect)
+    return () => {
+      window.removeEventListener('scroll', updateRect, true)
+      window.removeEventListener('resize', updateRect)
+    }
+  }, [open])
 
   // Debounced so rapid typing doesn't fire a request per keystroke — mirrors every
   // other server-side search box in this app. Fires once on open (empty query) too, so
@@ -101,8 +129,12 @@ export function SearchableSelect({
         className="input"
         autoComplete="off"
       />
-      {open && (
-        <div className="absolute z-10 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-md">
+      {open && menuRect && createPortal(
+        <div
+          ref={menuRef}
+          style={{ position: 'fixed', top: menuRect.top, left: menuRect.left, width: menuRect.width }}
+          className="z-[60] max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-md"
+        >
           {isAsync && searching && <div className="px-3 py-2 text-sm text-text-secondary">Searching…</div>}
           {!(isAsync && searching) && filtered.length === 0 && (
             <div className="px-3 py-2 text-sm text-text-secondary">No matches</div>
@@ -121,7 +153,8 @@ export function SearchableSelect({
               {o.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

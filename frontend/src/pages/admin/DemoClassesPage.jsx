@@ -338,7 +338,7 @@ export default function DemoClassesPage() {
             placeholder="Search trainer…"
             value={form.trainer}
             onChange={(v) => setForm((f) => ({ ...f, trainer: v }))}
-            loadOptions={pickerSearch.trainers}
+            loadOptions={(q) => pickerSearch.trainers(q, { course: form.course })}
           />
           <input
             required
@@ -390,7 +390,7 @@ export default function DemoClassesPage() {
             value={editForm.trainer}
             selectedLabel={editSelectedTrainer?.name || editTarget?.trainer_name}
             onChange={(v, trainer) => { setEditSelectedTrainer(trainer); setEditForm((f) => ({ ...f, trainer: v })) }}
-            loadOptions={pickerSearch.trainers}
+            loadOptions={(q) => pickerSearch.trainers(q, { course: editForm.course })}
           />
           <input
             required
@@ -436,7 +436,7 @@ export default function DemoClassesPage() {
                 trainer_rate_per_class: trainer ? String(rateForCourse(trainer, enrollTarget?.course) ?? '') : f.trainer_rate_per_class,
               }))
             }}
-            loadOptions={pickerSearch.trainers}
+            loadOptions={(q) => pickerSearch.trainers(q, { course: enrollTarget?.course })}
           />
           <input
             required

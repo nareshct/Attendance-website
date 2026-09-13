@@ -22,6 +22,13 @@ class Trainer(models.Model):
         max_digits=8, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
         help_text='Applies to every course unless overridden by a TrainerCourseRate for that course.',
     )
+    # Which courses this trainer is actually qualified to teach — independent of
+    # TrainerCourseRate, which is about per-course pricing, not capability (a trainer
+    # can be qualified for a course on their flat default_rate_per_class with no
+    # override at all). Restricts the trainer picker on New Enrollment/Demo Class forms
+    # to only the courses listed here — see EnrollmentSerializer.validate()/
+    # DemoClassSerializer.validate().
+    qualified_courses = models.ManyToManyField(Course, blank=True, related_name='qualified_trainers')
 
     def save(self, *args, **kwargs):
         if self.pk:

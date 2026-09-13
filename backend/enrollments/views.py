@@ -88,6 +88,11 @@ class EnrollmentViewSet(ModelViewSet):
                 {'detail': f'{trainer.name} has no rate set for {enrollment.course.name} — set a default rate or add a course override first.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=enrollment.course_id).exists():
+            return Response(
+                {'detail': f'{trainer.name} is not listed as qualified to teach {enrollment.course.name}.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         with transaction.atomic():
             # Locks this trainer's row for the duration of the check+write below, so two
@@ -223,6 +228,11 @@ class EnrollmentViewSet(ModelViewSet):
         if not substitute.has_rate_for(enrollment.course):
             return Response(
                 {'detail': f'{substitute.name} has no rate set for {enrollment.course.name} — set a default rate or add a course override first.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if substitute.qualified_courses.exists() and not substitute.qualified_courses.filter(pk=enrollment.course_id).exists():
+            return Response(
+                {'detail': f'{substitute.name} is not listed as qualified to teach {enrollment.course.name}.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

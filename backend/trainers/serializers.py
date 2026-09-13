@@ -29,6 +29,8 @@ class TrainerSerializer(serializers.ModelSerializer):
     email = serializers.CharField(source='user.email', read_only=True)
     course_rates = TrainerCourseRateSerializer(many=True, read_only=True)
     rates = TrainerCourseRateInputSerializer(many=True, write_only=True, required=False)
+    qualified_courses = serializers.PrimaryKeyRelatedField(many=True, queryset=Course.objects.all(), required=False)
+    qualified_course_names = serializers.SerializerMethodField()
     # Annotated on TrainerViewSet.get_queryset() — fall back to a live query for callers
     # that build a Trainer instance outside that queryset (e.g. serializer.save() in create()).
     active_student_count = serializers.SerializerMethodField()
@@ -39,10 +41,13 @@ class TrainerSerializer(serializers.ModelSerializer):
         model = Trainer
         fields = [
             'id', 'trainer_id', 'name', 'phone_number', 'place', 'status', 'default_rate_per_class',
-            'username', 'password', 'email', 'course_rates', 'rates', 'active_student_count', 'payout_pending',
-            'enrollment_rate_overrides',
+            'username', 'password', 'email', 'course_rates', 'rates', 'qualified_courses',
+            'qualified_course_names', 'active_student_count', 'payout_pending', 'enrollment_rate_overrides',
         ]
         read_only_fields = ['trainer_id', 'status']
+
+    def get_qualified_course_names(self, obj):
+        return [c.name for c in obj.qualified_courses.all()]
 
     def get_active_student_count(self, obj):
         if isinstance(getattr(obj, 'active_student_count', None), int):
@@ -97,6 +102,9 @@ class TrainerSerializer(serializers.ModelSerializer):
         username = validated_data.pop('username', None)
         password = validated_data.pop('password', None)
         rates = validated_data.pop('rates', [])
+        # Trainer.objects.create() can't take a many-to-many field as a kwarg — has to
+        # be .set() after the row exists, same as DRF's own default create() would do.
+        qualified_courses = validated_data.pop('qualified_courses', [])
 
         if not username or not password:
             raise serializers.ValidationError(
@@ -111,6 +119,7 @@ class TrainerSerializer(serializers.ModelSerializer):
 
         user = User.objects.create_user(username=username, password=password)
         trainer = Trainer.objects.create(user=user, **validated_data)
+        trainer.qualified_courses.set(qualified_courses)
 
         TrainerCourseRate.objects.bulk_create([
             TrainerCourseRate(trainer=trainer, course=r['course'], rate_per_class=r['rate_per_class'])

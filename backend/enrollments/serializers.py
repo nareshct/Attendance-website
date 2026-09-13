@@ -137,6 +137,13 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 f'{trainer.name} has no rate set for {course.name} — set a default rate or add a course override first.'
             )
+        # An empty qualified_courses list means "not configured yet" — every course is
+        # allowed, same as before this field existed — so this only ever restricts a
+        # trainer once an admin has actually opted them into a specific course list.
+        if trainer and course and trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=course.pk).exists():
+            raise serializers.ValidationError(
+                f'{trainer.name} is not listed as qualified to teach {course.name}.'
+            )
 
         # Block double-booking a trainer at the same day/time — the same check already
         # applied to Transfer and Substitute (see EnrollmentViewSet), just also enforced
@@ -190,18 +197,19 @@ class EnrollmentSerializer(serializers.ModelSerializer):
                 'This enrollment already has classes recorded, so its course can no longer be changed.'
             )
 
-        # Same reasoning as the course guard above — client_totals()/trainer_totals_for_range()
-        # read these live for every attendance row in range (an enrollment-specific override
-        # that wins over everything else, see their docstrings), not a per-class snapshot.
-        # Editing either after classes are already taught would retroactively re-bill/re-pay
-        # those past sessions at the new rate. Only allow it before any class has been recorded.
-        if self.instance is not None and self.instance.classes_completed > 0:
-            for field in ('trainer_rate_per_class', 'client_rate_per_class'):
-                if field in attrs and attrs[field] != getattr(self.instance, field):
-                    label = 'trainer rate' if field == 'trainer_rate_per_class' else 'client rate'
-                    raise serializers.ValidationError(
-                        f'This enrollment already has classes recorded, so its {label} can no longer be changed.'
-                    )
+        # trainer_rate_per_class/client_rate_per_class stay freely editable at any time —
+        # client_totals()/trainer_totals_for_range() read them live for every attendance
+        # row in range (an enrollment-specific override that wins over everything else,
+        # see their docstrings), not a per-class snapshot, so a correction here reprices
+        # every class already taught in the enrollment's *current, still-open* cycle too.
+        # That's fine: nothing in an open cycle has been paid/invoiced yet. A closed
+        # cycle's Payout/ClientInvoice/CycleRevenueSnapshot rows are frozen permanently
+        # at close time and are never recomputed from the enrollment again — the only way
+        # to revisit a closed cycle's numbers at all is BillingCycleViewSet.reopen(),
+        # which already refuses once anything from it has been paid/received. Blocking
+        # the edit here too would be redundant with that check and, worse, would lock the
+        # rate forever on any enrollment that has ever lived past a single cycle boundary,
+        # even once every cycle it ever touched is long closed and irrelevant.
 
         student = attrs.get('student') or getattr(self.instance, 'student', None)
 

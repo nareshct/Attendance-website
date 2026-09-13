@@ -43,6 +43,16 @@ function trainerHasRateForCourse(trainer, courseId) {
   return trainer.default_rate_per_class != null
 }
 
+// A trainer with no qualified_courses set at all is unrestricted (see the model field
+// comment on Trainer.qualified_courses) — only ever blocks once an admin has actually
+// opted them into a specific course list.
+function trainerIsQualifiedForCourse(trainer, courseId) {
+  if (!trainer || !courseId) return true
+  const qualified = trainer.qualified_courses || []
+  if (qualified.length === 0) return true
+  return qualified.some((c) => String(c) === String(courseId))
+}
+
 // Mirrors Trainer.rate_for() / Client.rate_for(): an explicit per-course override, else
 // the entity's own default/flat rate. Used only to pre-fill the enrollment form's rate
 // fields — the backend recomputes the same default if the field is left blank.
@@ -188,6 +198,11 @@ export default function EnrollmentsPage() {
       setCreateError(
         `${selectedTrainer.name} has no rate set for ${selectedCourse.name} — set a default rate or add a course override first.`
       )
+      return
+    }
+
+    if (selectedTrainer && selectedCourse && !trainerIsQualifiedForCourse(selectedTrainer, selectedCourse.id)) {
+      setCreateError(`${selectedTrainer.name} is not listed as qualified to teach ${selectedCourse.name}.`)
       return
     }
 
@@ -672,7 +687,7 @@ export default function EnrollmentsPage() {
                   trainer_rate_per_class: trainer ? String(rateForCourse(trainer, f.course) ?? '') : f.trainer_rate_per_class,
                 }))
               }}
-              loadOptions={pickerSearch.trainers}
+              loadOptions={(q) => pickerSearch.trainers(q, { course: selectedCourse?.id })}
             />
             <input
               required
@@ -932,7 +947,7 @@ export default function EnrollmentsPage() {
             placeholder="Search trainer…"
             value={transferTrainer}
             onChange={setTransferTrainer}
-            loadOptions={(q) => pickerSearch.trainers(q).then((ts) => ts.filter((t) => t.id !== transferEnrollment?.trainer))}
+            loadOptions={(q) => pickerSearch.trainers(q, { course: transferEnrollment?.course }).then((ts) => ts.filter((t) => t.id !== transferEnrollment?.trainer))}
           />
           <Alert>{transferError}</Alert>
           <div className="flex justify-end gap-3">
@@ -955,7 +970,7 @@ export default function EnrollmentsPage() {
             placeholder="Search substitute trainer…"
             value={substituteTrainer}
             onChange={setSubstituteTrainer}
-            loadOptions={(q) => pickerSearch.trainers(q).then((ts) => ts.filter((t) => t.id !== substituteEnrollment?.trainer))}
+            loadOptions={(q) => pickerSearch.trainers(q, { course: substituteEnrollment?.course }).then((ts) => ts.filter((t) => t.id !== substituteEnrollment?.trainer))}
           />
           <div className="grid grid-cols-2 gap-3">
             <div>

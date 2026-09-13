@@ -15,10 +15,12 @@ export default function TrainersPage() {
   const [courses, setCourses] = useState([])
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [courseFilter, setCourseFilter] = useState('')
   const [statusTab, setStatusTab] = useState('active')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [rates, setRates] = useState([])
+  const [qualifiedCourses, setQualifiedCourses] = useState([])
   const [error, setError] = useState('')
   // Separate from `error` (page banner: list-load failures) so the onboarding form's
   // own error doesn't also render behind the modal in that banner.
@@ -33,7 +35,10 @@ export default function TrainersPage() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const trainersPath = debouncedSearch ? `/api/trainers/?search=${encodeURIComponent(debouncedSearch)}` : '/api/trainers/'
+  const trainersParams = []
+  if (debouncedSearch) trainersParams.push(`search=${encodeURIComponent(debouncedSearch)}`)
+  if (courseFilter) trainersParams.push(`course=${courseFilter}`)
+  const trainersPath = `/api/trainers/${trainersParams.length ? `?${trainersParams.join('&')}` : ''}`
   const {
     items: trainers, count: trainersCount, hasMore, loading, loadingMore,
     reload: loadTrainers, loadMore, loadLess, page,
@@ -59,6 +64,10 @@ export default function TrainersPage() {
     setRates((rs) => rs.filter((_, i) => i !== index))
   }
 
+  function toggleQualifiedCourse(courseId) {
+    setQualifiedCourses((cs) => (cs.includes(courseId) ? cs.filter((c) => c !== courseId) : [...cs, courseId]))
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
@@ -67,9 +76,10 @@ export default function TrainersPage() {
       const validRates = rates
         .filter((r) => r.course && r.rate_per_class)
         .map((r) => ({ course: Number(r.course), rate_per_class: r.rate_per_class }))
-      await api('/api/trainers/', { method: 'POST', body: { ...form, rates: validRates } })
+      await api('/api/trainers/', { method: 'POST', body: { ...form, rates: validRates, qualified_courses: qualifiedCourses } })
       setForm(EMPTY_FORM)
       setRates([])
+      setQualifiedCourses([])
       setShowForm(false)
       await loadTrainers()
     } catch (err) {
@@ -100,7 +110,12 @@ export default function TrainersPage() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Onboard trainer" maxWidthClass="max-w-2xl">
+      <Modal
+        open={showForm}
+        onClose={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]) }}
+        title="Onboard trainer"
+        maxWidthClass="max-w-2xl"
+      >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input required placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input" />
@@ -124,6 +139,30 @@ export default function TrainersPage() {
               onChange={(e) => setForm({ ...form, default_rate_per_class: e.target.value })}
               className="input max-w-xs"
             />
+          </div>
+
+          <div>
+            <p className="text-sm font-medium text-gray-700 mb-1">Courses this trainer can teach (optional)</p>
+            <p className="text-xs text-text-secondary mb-2">
+              Leave none selected to allow every course (default) — restricting this list also restricts which
+              trainers show up when assigning this course elsewhere.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {courses.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleQualifiedCourse(c.id)}
+                  className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                    qualifiedCourses.includes(c.id)
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -164,7 +203,11 @@ export default function TrainersPage() {
 
           <Alert>{formError}</Alert>
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]) }}
+            >
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>
@@ -175,12 +218,20 @@ export default function TrainersPage() {
       </Modal>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <input
-          placeholder="Search by name, trainer ID, or place…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input max-w-sm"
-        />
+        <div className="flex flex-wrap gap-3">
+          <input
+            placeholder="Search by name, trainer ID, or place…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input max-w-sm"
+          />
+          <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="input max-w-xs">
+            <option value="">All courses</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </div>
         <div className="flex gap-2 shrink-0">
           {['active', 'archived'].map((t) => (
             <Button key={t} variant={statusTab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setStatusTab(t)}>
@@ -199,6 +250,7 @@ export default function TrainersPage() {
               <th className="table-head-cell">Name</th>
               <th className="table-head-cell">Phone</th>
               <th className="table-head-cell">Place</th>
+              <th className="table-head-cell">Courses</th>
               <th className="table-head-cell">Active students</th>
               <th className="table-head-cell">Payout pending</th>
               <th className="table-head-cell"></th>
@@ -214,6 +266,9 @@ export default function TrainersPage() {
                 </td>
                 <td className="table-cell">{t.phone_number}</td>
                 <td className="table-cell">{t.place}</td>
+                <td className="table-cell text-text-secondary">
+                  {t.qualified_course_names.length > 0 ? t.qualified_course_names.join(', ') : 'All courses'}
+                </td>
                 <td className="table-cell">{t.active_student_count}</td>
                 <td className="table-cell tabular-nums text-warning font-medium">₹{t.payout_pending}</td>
                 <td className="table-cell text-right">
@@ -230,10 +285,10 @@ export default function TrainersPage() {
               </tr>
             ))}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No trainers found.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">No trainers found.</td></tr>
             )}
             {loading && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>
