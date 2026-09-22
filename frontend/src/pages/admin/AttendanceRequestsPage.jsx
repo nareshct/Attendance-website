@@ -93,7 +93,7 @@ export default function AttendanceRequestsPage() {
               <th className="table-head-cell">Topic</th>
               <th className="table-head-cell">Reason</th>
               <th className="table-head-cell">Requested</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -109,7 +109,7 @@ export default function AttendanceRequestsPage() {
                   {r.request_type === 'duplicate_day' ? 'Second class same day' : 'Late entry'}
                 </td>
                 <td className="table-cell text-text-secondary">{formatDateTime(r.created_at)}</td>
-                <td className="table-cell whitespace-nowrap text-right space-x-3">
+                <td className="table-cell whitespace-nowrap space-x-3">
                   <button
                     disabled={busyId === r.id}
                     onClick={() => handleApprove(r.id)}

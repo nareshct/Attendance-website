@@ -36,6 +36,8 @@ from .services import (
 class EnrollmentViewSet(ModelViewSet):
     queryset = Enrollment.objects.select_related('student__client', 'course', 'trainer').prefetch_related(
         'demo_class_source'
+    ).annotate(
+        last_class_date=Max('attendance_records__date', filter=Q(attendance_records__status='present'))
     ).order_by('-start_date')
     serializer_class = EnrollmentSerializer
     permission_classes = [IsAdmin]

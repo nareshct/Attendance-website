@@ -299,7 +299,7 @@ export default function CourseMaterialsPage() {
                 <th className="table-head-cell">Title</th>
                 <th className="table-head-cell">Description</th>
                 <th className="table-head-cell">Uploaded</th>
-                <th className="table-head-cell"></th>
+                <th className="table-head-cell">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -309,7 +309,7 @@ export default function CourseMaterialsPage() {
                   <td className="table-cell">{m.title}</td>
                   <td className="table-cell text-gray-500 max-w-xs truncate">{m.description}</td>
                   <td className="table-cell">{formatDate(m.uploaded_at)}</td>
-                  <td className="table-cell whitespace-nowrap space-x-3 text-right">
+                  <td className="table-cell whitespace-nowrap space-x-3">
                     <button
                       disabled={busy === `download-${m.id}`}
                       onClick={() => handleDownload(m.id)}

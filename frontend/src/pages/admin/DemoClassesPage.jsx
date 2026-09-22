@@ -55,6 +55,11 @@ export default function DemoClassesPage() {
 
   const { items: allDemoClasses, loading, reload: loadDemoClasses } = usePaginatedList('/api/demo-classes/')
   const demoClasses = allDemoClasses.filter((d) => d.status === tab)
+  // Actions only ever render for scheduled/declined rows (see the Actions <td> below) —
+  // on the enrolled tab every row fails both checks, so the column would be entirely
+  // empty. Drop it there instead of showing a header with nothing under it.
+  const hasDemoActions = demoClasses.some((d) => d.status === 'scheduled' || d.status === 'declined')
+  const demoColumnCount = 7 + (hasDemoActions ? 1 : 0)
 
   useEffect(() => {
     loadDemoClasses().catch((err) => setError(err.message))
@@ -593,7 +598,7 @@ export default function DemoClassesPage() {
               <th className="table-head-cell">Date</th>
               <th className="table-head-cell">Time</th>
               <th className="table-head-cell">Status</th>
-              <th className="table-head-cell"></th>
+              {hasDemoActions && <th className="table-head-cell">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -606,7 +611,8 @@ export default function DemoClassesPage() {
                 <td className="table-cell">{formatDate(d.date)}</td>
                 <td className="table-cell">{formatTime(d.time)}</td>
                 <td className="table-cell"><Badge status={d.status} /></td>
-                <td className="table-cell text-right whitespace-nowrap space-x-3">
+                {hasDemoActions && (
+                <td className="table-cell whitespace-nowrap space-x-3">
                   {d.status === 'scheduled' && (
                     <>
                       <button onClick={() => openEdit(d)} className="font-medium text-primary hover:underline focus-ring">
@@ -632,10 +638,11 @@ export default function DemoClassesPage() {
                     </button>
                   )}
                 </td>
+                )}
               </tr>
             ))}
             {!loading && demoClasses.length === 0 && (
-              <tr><td colSpan={8} className="table-cell text-center text-gray-400">No demo classes here.</td></tr>
+              <tr><td colSpan={demoColumnCount} className="table-cell text-center text-gray-400">No demo classes here.</td></tr>
             )}
           </tbody>
         </table>

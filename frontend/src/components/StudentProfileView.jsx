@@ -559,7 +559,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                             <th className="table-head-cell w-12">#</th>
                             <th className="table-head-cell">Date</th>
                             <th className="table-head-cell">Topic covered</th>
-                            {allowEdit && <th className="table-head-cell"></th>}
+                            {allowEdit && <th className="table-head-cell">Actions</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -587,7 +587,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                                   )}
                                 </td>
                                 {allowEdit && (
-                                  <td className="table-cell text-right whitespace-nowrap">
+                                  <td className="table-cell whitespace-nowrap">
                                     {s.in_closed_cycle ? (
                                       <span className="text-text-tertiary text-xs">Locked</span>
                                     ) : (

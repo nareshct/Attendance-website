@@ -90,14 +90,18 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     # takes the first match; in practice DemoClassViewSet.enroll() only ever creates
     # one enrollment per demo, so there's never more than one).
     demo_source_date = serializers.SerializerMethodField()
+    # Most recent 'present' Attendance date — comes from the `last_class_date` queryset
+    # annotation on EnrollmentViewSet (see get_queryset()); None wherever that annotation
+    # isn't present (e.g. the single-object serialization in demo_classes' enroll()).
+    last_class_date = serializers.SerializerMethodField()
 
     class Meta:
         model = Enrollment
         fields = [
             'id', 'student', 'student_name', 'student_source_type', 'course', 'course_name', 'trainer', 'trainer_name',
             'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status',
-            'current_pause_start', 'demo_source_date', 'class_time', 'class_days', 'payment_type', 'discount_percent',
-            'trainer_rate_per_class', 'client_rate_per_class',
+            'current_pause_start', 'demo_source_date', 'last_class_date', 'class_time', 'class_days', 'payment_type',
+            'discount_percent', 'trainer_rate_per_class', 'client_rate_per_class',
         ]
         read_only_fields = ['batch_number', 'classes_completed', 'status']
         extra_kwargs = {
@@ -120,6 +124,9 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         # one extra query per row — .first() would re-query and bypass that cache.
         sources = list(obj.demo_class_source.all())
         return sources[0].date if sources else None
+
+    def get_last_class_date(self, obj):
+        return getattr(obj, 'last_class_date', None)
 
     def validate_class_days(self, value):
         days = [d.strip().upper() for d in value.split(',') if d.strip()]

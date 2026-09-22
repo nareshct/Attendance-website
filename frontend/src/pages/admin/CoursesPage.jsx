@@ -131,7 +131,7 @@ export default function CoursesPage() {
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Total classes</th>
               <th className="table-head-cell">B2C rate/class</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -141,7 +141,7 @@ export default function CoursesPage() {
                 <td className="table-cell">{c.name}</td>
                 <td className="table-cell tabular-nums">{c.total_classes}</td>
                 <td className="table-cell tabular-nums">{c.rate_per_class ? `₹${c.rate_per_class}` : '—'}</td>
-                <td className="table-cell text-right">
+                <td className="table-cell">
                   <button onClick={() => openEditCourse(c)} className="text-xs font-medium text-primary hover:underline focus-ring">
                     Edit
                   </button>

@@ -608,6 +608,13 @@ export default function EnrollmentsPage() {
   const filteredEnrollments = enrollments
     .filter((e) => e.status === tab)
     .sort((a, b) => a.student_name.localeCompare(b.student_name))
+  // Actions only ever render for ongoing/paused/completed rows (see the Actions <td>
+  // below) — on the withdrawn tab every row fails that check, so the column would be
+  // entirely empty. Drop it there instead of showing a header with nothing under it.
+  const hasEnrollmentActions = filteredEnrollments.some(
+    (e) => e.status === 'ongoing' || e.status === 'paused' || e.status === 'completed'
+  )
+  const enrollmentColumnCount = 9 + (hasEnrollmentActions ? 1 : 0)
 
   return (
     <div>
@@ -1127,9 +1134,9 @@ export default function EnrollmentsPage() {
               <th className="table-head-cell">Schedule</th>
               <th className="table-head-cell">Batch</th>
               <th className="table-head-cell">Progress</th>
+              <th className="table-head-cell">Last Class</th>
               <th className="table-head-cell">Status</th>
-              <th className="table-head-cell">Enrolled</th>
-              <th className="table-head-cell"></th>
+              {hasEnrollmentActions && <th className="table-head-cell">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -1144,6 +1151,7 @@ export default function EnrollmentsPage() {
                 </td>
                 <td className="table-cell">{e.batch_number}</td>
                 <td className="table-cell tabular-nums">{e.classes_completed}/{e.classes_total}</td>
+                <td className="table-cell">{e.last_class_date ? formatDate(e.last_class_date) : '—'}</td>
                 <td className="table-cell">
                   <div className="flex flex-col items-start gap-1">
                     <Badge status={e.status} />
@@ -1155,11 +1163,11 @@ export default function EnrollmentsPage() {
                     )}
                   </div>
                 </td>
-                <td className="table-cell">{formatDate(e.start_date)}</td>
-                <td className="table-cell text-right">
+                {hasEnrollmentActions && (
+                <td className="table-cell">
                   {(e.status === 'ongoing' || e.status === 'paused' || e.status === 'completed') && (
                     <div className="space-y-1">
-                      <div className="flex flex-wrap justify-end gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
                         <button onClick={() => openEditSchedule(e)} className="font-medium text-primary hover:underline whitespace-nowrap focus-ring">
                           Edit
                         </button>
@@ -1203,15 +1211,16 @@ export default function EnrollmentsPage() {
                     </div>
                   )}
                 </td>
+                )}
               </tr>
             ))}
             {!loading && filteredEnrollments.length === 0 && (
-              <tr><td colSpan={10} className="px-4 py-6 text-center text-text-tertiary">
+              <tr><td colSpan={enrollmentColumnCount} className="px-4 py-6 text-center text-text-tertiary">
                 {search ? 'No enrollments match your search.' : `No ${tab} enrollments.`}
               </td></tr>
             )}
             {loading && (
-              <tr><td colSpan={10} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
+              <tr><td colSpan={enrollmentColumnCount} className="px-4 py-6 text-center text-text-tertiary">Loading…</td></tr>
             )}
           </tbody>
         </table>

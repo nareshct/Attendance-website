@@ -192,6 +192,8 @@ export default function PayoutsPage() {
       {cycles.map((c) => {
         const isOpen = c.status === 'open'
         const cyclePayouts = isOpen ? (currentPayouts[c.id] || []) : payouts.filter((p) => p.cycle === c.id)
+        const hasPendingAction = !isOpen && cyclePayouts.some((p) => p.paid_status === 'pending')
+        const columnCount = hasPendingAction ? 6 : 5
         return (
           <Card key={c.id} className="p-0 overflow-hidden mb-6">
             <div className="flex items-center justify-between px-4 py-3 bg-surface-sunken border-b border-gray-100">
@@ -219,7 +221,7 @@ export default function PayoutsPage() {
                   <th className="table-head-cell">Classes</th>
                   <th className="table-head-cell">Amount</th>
                   <th className="table-head-cell">Status</th>
-                  <th className="table-head-cell"></th>
+                  {hasPendingAction && <th className="table-head-cell">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -250,22 +252,24 @@ export default function PayoutsPage() {
                           )}
                         </td>
                         <td className="table-cell">{isOpen ? <Badge status="open" /> : <Badge status={p.paid_status} />}</td>
-                        <td className="table-cell text-right">
-                          {!isOpen && p.paid_status === 'pending' && (
-                            <div className="flex items-center justify-end gap-3">
-                              <button disabled={busy} onClick={() => handleMarkPaid(p.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
-                                Mark as paid
-                              </button>
-                              <button disabled={busy} onClick={() => handleCancelPayout(p.id)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
-                                Cancel
-                              </button>
-                            </div>
-                          )}
-                        </td>
+                        {hasPendingAction && (
+                          <td className="table-cell">
+                            {p.paid_status === 'pending' && (
+                              <div className="flex items-center justify-center gap-3">
+                                <button disabled={busy} onClick={() => handleMarkPaid(p.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
+                                  Mark as paid
+                                </button>
+                                <button disabled={busy} onClick={() => handleCancelPayout(p.id)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
+                                  Cancel
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        )}
                       </tr>
                       {expanded && (
                         <tr className="table-row bg-surface-sunken">
-                          <td colSpan={6} className="p-0">
+                          <td colSpan={columnCount} className="p-0">
                             <table className="table">
                               <thead className="table-head-row">
                                 <tr>
@@ -308,7 +312,7 @@ export default function PayoutsPage() {
                   )
                 })}
                 {cyclePayouts.length === 0 && (
-                  <tr><td colSpan={6} className="px-4 py-6 text-center text-text-tertiary">
+                  <tr><td colSpan={columnCount} className="px-4 py-6 text-center text-text-tertiary">
                     {isOpen ? 'No attendance marked yet in this cycle.' : 'No payouts for this cycle.'}
                   </td></tr>
                 )}

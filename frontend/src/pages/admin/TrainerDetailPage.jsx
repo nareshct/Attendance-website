@@ -725,7 +725,7 @@ export default function TrainerDetailPage() {
               <th className="table-head-cell">Student</th>
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Topic</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -736,7 +736,7 @@ export default function TrainerDetailPage() {
                 <td className="table-cell">{a.student_name}</td>
                 <td className="table-cell">{a.course_name}</td>
                 <td className="table-cell text-text-secondary">{a.topic_covered || '—'}</td>
-                <td className="table-cell text-right whitespace-nowrap">
+                <td className="table-cell whitespace-nowrap">
                   {a.in_closed_cycle ? (
                     <span className="text-xs text-text-secondary">Locked</span>
                   ) : (

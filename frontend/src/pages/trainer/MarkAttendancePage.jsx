@@ -308,7 +308,7 @@ export default function MarkAttendancePage() {
               <th className="table-head-cell">Student</th>
               <th className="table-head-cell">Course</th>
               <th className="table-head-cell">Topic</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>

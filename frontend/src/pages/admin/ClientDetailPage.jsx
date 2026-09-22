@@ -790,6 +790,11 @@ export default function ClientDetailPage() {
       )}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Payment history</h2>
+      {(() => {
+        const hasOverdue = invoices.some((inv) => inv.is_overdue)
+        const hasPendingPayment = invoices.some((inv) => inv.status === 'pending')
+        const columnCount = 6 + (hasOverdue ? 1 : 0) + (hasPendingPayment ? 1 : 0)
+        return (
       <Card className="p-0 mb-6">
         <div className="overflow-auto max-h-[28rem]">
         <table className="table">
@@ -800,9 +805,9 @@ export default function ClientDetailPage() {
               <th className="table-head-cell">Classes</th>
               <th className="table-head-cell">Amount</th>
               <th className="table-head-cell">Status</th>
-              <th className="table-head-cell"></th>
-              <th className="table-head-cell"></th>
-              <th className="table-head-cell"></th>
+              {hasOverdue && <th className="table-head-cell">Overdue</th>}
+              <th className="table-head-cell">Download</th>
+              {hasPendingPayment && <th className="table-head-cell">Payment</th>}
             </tr>
           </thead>
           <tbody>
@@ -820,9 +825,9 @@ export default function ClientDetailPage() {
                   )}
                 </td>
                 <td className="table-cell"><Badge status="open" /></td>
+                {hasOverdue && <td className="table-cell"></td>}
                 <td className="table-cell"></td>
-                <td className="table-cell"></td>
-                <td className="table-cell"></td>
+                {hasPendingPayment && <td className="table-cell"></td>}
               </tr>
             ))}
             {invoices.map((inv, i) => (
@@ -839,10 +844,12 @@ export default function ClientDetailPage() {
                 <td className="table-cell">
                   <Badge status={inv.is_overdue ? 'overdue' : inv.status} />
                 </td>
-                <td className="table-cell text-error">
-                  {inv.is_overdue && `${inv.days_overdue}d overdue`}
-                </td>
-                <td className="table-cell text-right">
+                {hasOverdue && (
+                  <td className="table-cell text-error">
+                    {inv.is_overdue && `${inv.days_overdue}d overdue`}
+                  </td>
+                )}
+                <td className="table-cell">
                   <button
                     disabled={downloadingId === inv.id}
                     onClick={() => handleDownloadInvoice(inv.id)}
@@ -851,22 +858,26 @@ export default function ClientDetailPage() {
                     {downloadingId === inv.id ? 'Downloading…' : 'Download PDF'}
                   </button>
                 </td>
-                <td className="table-cell text-right">
-                  {inv.status === 'pending' && (
-                    <button disabled={busy} onClick={() => handleMarkReceived(inv.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
-                      Mark as received
-                    </button>
-                  )}
-                </td>
+                {hasPendingPayment && (
+                  <td className="table-cell">
+                    {inv.status === 'pending' && (
+                      <button disabled={busy} onClick={() => handleMarkReceived(inv.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
+                        Mark as received
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
             {invoices.length === 0 && !(currentCycle?.open_cycles?.length) && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-text-tertiary">No closed billing cycles for this client yet.</td></tr>
+              <tr><td colSpan={columnCount} className="px-4 py-6 text-center text-text-tertiary">No closed billing cycles for this client yet.</td></tr>
             )}
           </tbody>
         </table>
         </div>
       </Card>
+        )
+      })()}
 
       <h2 className="text-lg font-semibold text-navy mb-3">Students</h2>
       <Card className="p-0">

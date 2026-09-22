@@ -246,21 +246,19 @@ export default function TrainersPage() {
           <thead className="table-head-row">
             <tr>
               <th className="table-head-cell">#</th>
-              <th className="table-head-cell">Trainer ID</th>
               <th className="table-head-cell">Name</th>
               <th className="table-head-cell">Phone</th>
               <th className="table-head-cell">Place</th>
               <th className="table-head-cell">Courses</th>
               <th className="table-head-cell">Active students</th>
               <th className="table-head-cell">Payout pending</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((t, i) => (
               <tr key={t.id} className="table-row">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
-                <td className="table-cell font-mono text-xs">{t.trainer_id}</td>
                 <td className="table-cell">
                   <Link to={`/admin/trainers/${t.id}`} className="font-medium text-primary hover:underline focus-ring">{t.name}</Link>
                 </td>
@@ -271,7 +269,7 @@ export default function TrainersPage() {
                 </td>
                 <td className="table-cell">{t.active_student_count}</td>
                 <td className="table-cell tabular-nums text-warning font-medium">₹{t.payout_pending}</td>
-                <td className="table-cell text-right">
+                <td className="table-cell">
                   {t.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(t)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive

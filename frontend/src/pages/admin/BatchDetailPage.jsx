@@ -930,7 +930,7 @@ export default function BatchDetailPage() {
               <th className="table-head-cell">Conducted by</th>
               <th className="table-head-cell">Topic</th>
               <th className="table-head-cell">Recording</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -945,7 +945,7 @@ export default function BatchDetailPage() {
                     <a href={s.recording_link} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline focus-ring">Open</a>
                   ) : '—'}
                 </td>
-                <td className="table-cell text-right whitespace-nowrap">
+                <td className="table-cell whitespace-nowrap">
                   {batchLocked ? (
                     <span className="text-xs text-text-tertiary" title={batchLockedReason}>Locked</span>
                   ) : (

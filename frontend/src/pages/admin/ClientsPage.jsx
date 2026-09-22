@@ -153,7 +153,7 @@ export default function ClientsPage() {
               <th className="table-head-cell">Active students</th>
               <th className="table-head-cell">Payin pending</th>
               <th className="table-head-cell">Overdue invoices</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -173,7 +173,7 @@ export default function ClientsPage() {
                     c.overdue_invoice_count
                   )}
                 </td>
-                <td className="table-cell text-right">
+                <td className="table-cell">
                   {c.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(c)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive

@@ -303,19 +303,17 @@ export default function StudentsPage() {
           <thead className="table-head-row">
             <tr>
               <th className="table-head-cell">#</th>
-              <th className="table-head-cell">Student ID</th>
               <th className="table-head-cell">Name</th>
               <th className="table-head-cell">Client</th>
               <th className="table-head-cell">Course/Batch</th>
               <th className="table-head-cell">Progress</th>
-              <th className="table-head-cell"></th>
+              <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((s, i) => (
               <tr key={s.id} className="table-row">
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
-                <td className="table-cell font-mono text-xs">{s.student_id}</td>
                 <td className="table-cell">
                   <Link to={`/admin/students/${s.id}`} className="font-medium text-primary hover:underline focus-ring">{s.name}</Link>
                 </td>
@@ -338,7 +336,7 @@ export default function StudentsPage() {
                     '—'
                   )}
                 </td>
-                <td className="table-cell text-right">
+                <td className="table-cell">
                   {s.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(s)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive
