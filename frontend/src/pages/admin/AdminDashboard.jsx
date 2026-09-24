@@ -99,6 +99,7 @@ export default function AdminDashboard() {
           ongoingEnrollments: enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused').length,
           ongoingBatches: batches.filter((b) => b.status === 'ongoing').length,
           currentCycleProfit: currentCycle ? currentCycle.total_profit : null,
+          estimatedCycleProfit: currentCycle ? currentCycle.estimated_total_profit : null,
           demoConversionRate: demoDecided > 0 ? Math.round((demoEnrolled / demoDecided) * 100) : null,
         })
         setCycleHistory(history)
@@ -181,6 +182,11 @@ export default function AdminDashboard() {
         <StatCard
           label="Current cycle profit"
           value={stats && stats.currentCycleProfit != null ? `₹${stats.currentCycleProfit}` : '…'}
+          hint={
+            stats && stats.estimatedCycleProfit != null
+              ? `Est. ₹${stats.estimatedCycleProfit} by cycle end`
+              : null
+          }
           accentClass="text-success"
         />
         <StatCard

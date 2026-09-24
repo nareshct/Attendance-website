@@ -637,7 +637,7 @@ def cycle_revenue_totals(cycle):
     b2b_profit = b2b_revenue - b2b_trainer_cost
     b2c_profit = b2c_revenue - b2c_trainer_cost
 
-    return {
+    result = {
         'cycle_id': cycle.id,
         'cycle_start': cycle.cycle_start,
         'cycle_end': cycle.cycle_end,
@@ -654,6 +654,40 @@ def cycle_revenue_totals(cycle):
         'total_revenue': b2b_revenue + b2c_revenue,
         'total_trainer_cost': b2b_trainer_cost + b2c_trainer_cost,
         'total_profit': b2b_profit + b2c_profit,
+    }
+
+    if cycle.status == 'open':
+        result.update(_cycle_pace_projection(cycle, result))
+
+    return result
+
+
+def _cycle_pace_projection(cycle, actual):
+    """Pace-based forecast of this still-open cycle's likely final totals:
+    (value_so_far / days_elapsed) * days_in_cycle, applied to revenue and
+    trainer cost. Assumes the rest of the cycle keeps the same daily pace as
+    the part already taught, so it over/undershoots whenever that pace isn't
+    steady (a slow start, a trainer on leave, etc.) — a rough estimate, not a
+    prediction. Never stored, unlike CycleRevenueSnapshot — recomputed live
+    every time, same as `actual` itself.
+    """
+    today = date.today()
+    days_in_cycle = (cycle.cycle_end - cycle.cycle_start).days + 1
+    days_elapsed = (min(today, cycle.cycle_end) - cycle.cycle_start).days + 1
+    days_elapsed = max(1, min(days_elapsed, days_in_cycle))
+
+    def project(value):
+        return (value / days_elapsed * days_in_cycle).quantize(Decimal('0.01'))
+
+    estimated_revenue = project(actual['total_revenue'])
+    estimated_trainer_cost = project(actual['total_trainer_cost'])
+
+    return {
+        'days_elapsed': days_elapsed,
+        'days_in_cycle': days_in_cycle,
+        'estimated_total_revenue': estimated_revenue,
+        'estimated_total_trainer_cost': estimated_trainer_cost,
+        'estimated_total_profit': estimated_revenue - estimated_trainer_cost,
     }
 
 
