@@ -303,7 +303,11 @@ export default function TrainerDetailPage() {
 
   const ongoingEnrollments = enrollments.filter((e) => e.status === 'ongoing' || e.status === 'paused')
 
-  const approvedRequestsCount = attendanceRequests.filter((r) => r.status === 'approved').length
+  // 'late_entry' only — a 'duplicate_day' ("second class same day") approval isn't a
+  // late entry, so it shouldn't count toward a stat labeled "Late requests approved".
+  const approvedRequestsCount = attendanceRequests.filter(
+    (r) => r.status === 'approved' && r.request_type === 'late_entry'
+  ).length
   // Deliberately excludes the live, still-open current cycle — that amount isn't due
   // yet (a cycle has to close before it becomes an actual Payout that can be marked paid).
   const pendingPayoutTotal = payouts

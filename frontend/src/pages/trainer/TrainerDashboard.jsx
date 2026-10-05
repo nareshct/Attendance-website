@@ -143,7 +143,11 @@ export default function TrainerDashboard() {
           current,
           lastCycle,
           pendingRequests: attendanceRequests.filter((r) => r.status === 'pending').length,
-          approvedRequests: attendanceRequests.filter((r) => r.status === 'approved').length,
+          // 'late_entry' only — a 'duplicate_day' ("second class same day") approval
+          // isn't a late entry, so it shouldn't count toward "Late requests approved".
+          approvedRequests: attendanceRequests.filter(
+            (r) => r.status === 'approved' && r.request_type === 'late_entry'
+          ).length,
           classesLeftThisWeek,
           batchesCompleted: students.filter((s) => s.status === 'completed').length,
           hasDemoClasses: demoClasses.length > 0,
