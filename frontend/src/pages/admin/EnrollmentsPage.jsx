@@ -823,16 +823,16 @@ export default function EnrollmentsPage() {
                 <p className="text-xs text-text-tertiary mb-2">
                   Leave a day blank to use the class time above — only fill one in if that day runs at a different time.
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="space-y-2">
                   {DAY_OPTIONS.filter((d) => form.class_days.includes(d.code)).map((d) => (
                     <div key={d.code} className="flex items-center gap-2">
-                      <span className="text-xs text-text-secondary w-8 shrink-0">{d.label}</span>
+                      <span className="text-xs text-text-secondary w-10 shrink-0">{d.label}</span>
                       <input
                         type="time"
                         placeholder={form.class_time}
                         value={form.day_time_overrides[d.code] || ''}
                         onChange={(e) => setDayTimeOverride(d.code, e.target.value)}
-                        className="input"
+                        className="input flex-1"
                       />
                     </div>
                   ))}
@@ -999,16 +999,16 @@ export default function EnrollmentsPage() {
               <p className="text-xs text-text-tertiary mb-2">
                 Leave a day blank to use the class time above — only fill one in if that day runs at a different time.
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="space-y-2">
                 {DAY_OPTIONS.filter((d) => editClassDays.includes(d.code)).map((d) => (
                   <div key={d.code} className="flex items-center gap-2">
-                    <span className="text-xs text-text-secondary w-8 shrink-0">{d.label}</span>
+                    <span className="text-xs text-text-secondary w-10 shrink-0">{d.label}</span>
                     <input
                       type="time"
                       placeholder={editClassTime}
                       value={editDayTimeOverrides[d.code] || ''}
                       onChange={(ev) => setEditDayTimeOverride(d.code, ev.target.value)}
-                      className="input"
+                      className="input flex-1"
                     />
                   </div>
                 ))}
