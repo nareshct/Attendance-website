@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ActiveStudentsModal } from '../../components/ActiveStudentsModal'
 import { Alert } from '../../components/Alert'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
+import { AvailabilityEditor } from '../../components/AvailabilityEditor'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -11,6 +12,7 @@ import { Modal } from '../../components/Modal'
 import { WeeklyScheduleGrid } from '../../components/WeeklyScheduleGrid'
 import { useApi } from '../../hooks/useApi'
 import { formatDate, formatDateRange } from '../../utils/date'
+import { formatAvailability } from '../../utils/schedule'
 
 function pad(n) {
   return String(n).padStart(2, '0')
@@ -50,6 +52,7 @@ export default function TrainerDetailPage() {
   const [courses, setCourses] = useState([])
   const [enrollments, setEnrollments] = useState([])
   const [demoClasses, setDemoClasses] = useState([])
+  const [languages, setLanguages] = useState([])
   const [attendance, setAttendance] = useState([])
   const [attendanceRequests, setAttendanceRequests] = useState([])
   const [error, setError] = useState('')
@@ -97,6 +100,7 @@ export default function TrainerDetailPage() {
     loadTrainer().catch((err) => setError(err.message))
     api(`/api/payouts/?trainer=${id}`).then(setPayouts).catch((err) => setError(err.message))
     api('/api/courses/').then(setCourses).catch(() => {})
+    api('/api/languages/').then(setLanguages).catch(() => {})
     api(`/api/enrollments/?trainer=${id}`).then(setEnrollments).catch((err) => setError(err.message))
     api(`/api/demo-classes/?trainer=${id}`).then(setDemoClasses).catch(() => {})
     api(`/api/attendance-requests/?trainer=${id}`).then(setAttendanceRequests).catch((err) => setError(err.message))
@@ -199,6 +203,8 @@ export default function TrainerDetailPage() {
       place: trainer.place,
       default_rate_per_class: trainer.default_rate_per_class ?? '',
       qualified_courses: trainer.qualified_courses,
+      languages: trainer.languages,
+      availability: trainer.availability,
     })
     setProfileError('')
     setRateError('')
@@ -211,6 +217,15 @@ export default function TrainerDetailPage() {
       qualified_courses: f.qualified_courses.includes(courseId)
         ? f.qualified_courses.filter((c) => c !== courseId)
         : [...f.qualified_courses, courseId],
+    }))
+  }
+
+  function toggleProfileLanguage(languageId) {
+    setProfileForm((f) => ({
+      ...f,
+      languages: f.languages.includes(languageId)
+        ? f.languages.filter((l) => l !== languageId)
+        : [...f.languages, languageId],
     }))
   }
 
@@ -411,6 +426,18 @@ export default function TrainerDetailPage() {
           </p>
         </div>
 
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <h3 className="text-sm font-semibold text-navy mb-2">Languages this trainer can teach in</h3>
+          <p className="text-sm text-text-secondary">
+            {trainer.language_names.length > 0 ? trainer.language_names.join(', ') : 'All languages'}
+          </p>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <h3 className="text-sm font-semibold text-navy mb-2">Availability</h3>
+          <p className="text-sm text-text-secondary">{formatAvailability(trainer.availability)}</p>
+        </div>
+
         {trainer.course_rates.length > 0 && (
           <div className="mt-4 pt-4 border-t border-gray-100">
             <h3 className="text-sm font-semibold text-navy mb-2">Course-specific overrides</h3>
@@ -531,6 +558,38 @@ export default function TrainerDetailPage() {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-xs text-text-secondary mb-1">Languages this trainer can teach in</label>
+            <p className="text-xs text-text-tertiary mb-2">Leave none selected to allow every language.</p>
+            <div className="flex flex-wrap gap-2">
+              {languages.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => toggleProfileLanguage(l.id)}
+                  className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                    profileForm?.languages.includes(l.id)
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="sm:col-span-3">
+            <label className="block text-xs text-text-secondary mb-1">Availability</label>
+            <p className="text-xs text-text-tertiary mb-2">
+              Leave every day unchecked to allow scheduling anytime.
+            </p>
+            {profileForm && (
+              <AvailabilityEditor
+                value={profileForm.availability}
+                onChange={(availability) => setProfileForm({ ...profileForm, availability })}
+              />
+            )}
           </div>
           <Alert className="sm:col-span-3">{profileError}</Alert>
           <div className="sm:col-span-3 flex justify-end gap-3">

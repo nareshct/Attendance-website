@@ -50,6 +50,7 @@ urlpatterns = [
     path('api/', include('trainers.urls')),
     path('api/', include('clients.urls')),
     path('api/', include('courses.urls')),
+    path('api/', include('languages.urls')),
     path('api/', include('enrollments.urls')),
     path('api/', include('demo_classes.urls')),
     path('api/', include('attendance.urls')),

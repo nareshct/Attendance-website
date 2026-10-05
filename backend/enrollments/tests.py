@@ -301,6 +301,170 @@ class ScheduleConflictOnCreateAndEditTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
 
 
+class PerDayTimeOverrideConflictTests(APITestCase):
+    """Once a day can carry its own time via day_time_overrides, a shared day only
+    actually conflicts if THAT day's effective time overlaps — not the schedule's flat
+    class_time. See find_schedule_conflict()'s per-day rewrite."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_override_conflict', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_override_conflict')
+        self.course = Course.objects.create(name='Override Course', total_classes=24, rate_per_class=Decimal('1000'))
+        self.factory = APIRequestFactory()
+
+    def _create(self, student, class_time, class_days, day_time_overrides=None):
+        request = self.factory.post('/api/enrollments/', {
+            'student': student.id, 'course': self.course.id, 'trainer': self.trainer.id,
+            'class_time': class_time, 'class_days': class_days,
+            'day_time_overrides': day_time_overrides or {},
+            'payment_type': 'two_installments',
+        }, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'create'})(request)
+
+    def test_override_creates_a_conflict_a_flat_time_check_would_have_missed(self):
+        # Existing: Sunday 2pm only.
+        existing_student = Student.objects.create(name='Existing Sun Kid', grade='5', source_type='B2C')
+        Enrollment.objects.create(
+            student=existing_student, course=self.course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='14:00', class_days='SUN',
+        )
+        # New: Mon/Wed/Fri at 3pm (no overlap with 2pm) but Sunday overridden to 2pm —
+        # comparing only the flat 3pm default against the existing 2pm would miss this.
+        other_student = Student.objects.create(name='New Kid', grade='5', source_type='B2C')
+        response = self._create(other_student, '15:00', 'MON,WED,FRI,SUN', {'SUN': '14:00'})
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_override_avoids_a_conflict_a_flat_time_check_would_have_wrongly_flagged(self):
+        # Existing: Sunday at 3pm.
+        existing_student = Student.objects.create(name='Existing Flat Kid', grade='5', source_type='B2C')
+        Enrollment.objects.create(
+            student=existing_student, course=self.course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='15:00', class_days='SUN',
+        )
+        # New: default class_time also 3pm (a flat check would wrongly flag this), but
+        # Sunday itself is overridden to 2pm — an hour apart, no real overlap.
+        other_student = Student.objects.create(name='New Kid 2', grade='5', source_type='B2C')
+        response = self._create(other_student, '15:00', 'SUN', {'SUN': '14:00'})
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_override_key_not_in_class_days_is_rejected(self):
+        student = Student.objects.create(name='Bad Override Kid', grade='5', source_type='B2C')
+        response = self._create(student, '15:00', 'MON', {'SUN': '14:00'})
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_day_time_overrides_round_trips_on_the_response(self):
+        student = Student.objects.create(name='Round Trip Kid', grade='5', source_type='B2C')
+        response = self._create(student, '15:00', 'MON,SUN', {'SUN': '14:00'})
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['day_time_overrides'], {'SUN': '14:00:00'})
+
+
+class TrainerAvailabilityEnforcementTests(APITestCase):
+    """An empty Trainer.availability is unrestricted (same convention as
+    qualified_courses/languages); once set, assignment is blocked outside the
+    configured windows. See Trainer.is_available_at() / find_availability_conflict()."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_availability', password='x', is_staff=True)
+        self.course = Course.objects.create(name='Availability Course', total_classes=24, rate_per_class=Decimal('1000'))
+        self.factory = APIRequestFactory()
+
+    def _create(self, trainer, student, class_time, class_days):
+        request = self.factory.post('/api/enrollments/', {
+            'student': student.id, 'course': self.course.id, 'trainer': trainer.id,
+            'class_time': class_time, 'class_days': class_days,
+            'payment_type': 'two_installments',
+        }, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'create'})(request)
+
+    def test_unrestricted_trainer_accepts_any_day(self):
+        trainer = _make_trainer(username='trainer_availability_unrestricted')
+        student = Student.objects.create(name='Any Day Kid', grade='5', source_type='B2C')
+        response = self._create(trainer, student, '10:00', 'MON')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_weekend_only_trainer_rejects_a_weekday(self):
+        trainer = _make_trainer(username='trainer_availability_weekend')
+        trainer.availability = {'SAT': [['09:00', '18:00']], 'SUN': [['09:00', '18:00']]}
+        trainer.save(update_fields=['availability'])
+        student = Student.objects.create(name='Weekday Kid', grade='5', source_type='B2C')
+        response = self._create(trainer, student, '10:00', 'MON')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_weekend_only_trainer_accepts_a_weekend_day_inside_the_window(self):
+        trainer = _make_trainer(username='trainer_availability_weekend_ok')
+        trainer.availability = {'SAT': [['09:00', '18:00']], 'SUN': [['09:00', '18:00']]}
+        trainer.save(update_fields=['availability'])
+        student = Student.objects.create(name='Weekend Kid', grade='5', source_type='B2C')
+        response = self._create(trainer, student, '10:00', 'SAT')
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_time_window_rejects_outside_the_configured_hours(self):
+        trainer = _make_trainer(username='trainer_availability_window')
+        trainer.availability = {'SAT': [['09:00', '13:00']]}
+        trainer.save(update_fields=['availability'])
+        student = Student.objects.create(name='Evening Kid', grade='5', source_type='B2C')
+        response = self._create(trainer, student, '15:00', 'SAT')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_time_window_accepts_inside_the_configured_hours(self):
+        trainer = _make_trainer(username='trainer_availability_window_ok')
+        trainer.availability = {'SAT': [['09:00', '13:00']]}
+        trainer.save(update_fields=['availability'])
+        student = Student.objects.create(name='Morning Kid', grade='5', source_type='B2C')
+        response = self._create(trainer, student, '10:00', 'SAT')
+        self.assertEqual(response.status_code, 201, response.data)
+
+
+class AdminScheduleViewTests(APITestCase):
+    """GET /api/admin-schedule/ flattens every ongoing enrollment's class days (using
+    day_time_overrides where set) across every trainer into one list, plus upcoming
+    scheduled demo classes. Admin-only. See AdminScheduleView."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_schedule', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_schedule')
+        self.course = Course.objects.create(name='Schedule Course', total_classes=24, rate_per_class=Decimal('1000'))
+        self.factory = APIRequestFactory()
+
+    def _get(self, user):
+        request = self.factory.get('/api/admin-schedule/')
+        force_authenticate(request, user=user)
+        from .views import AdminScheduleView
+        return AdminScheduleView.as_view()(request)
+
+    def test_non_admin_is_forbidden(self):
+        trainer_user = get_user_model().objects.create_user(username='trainer_schedule_user', password='x')
+        Trainer.objects.create(
+            user=trainer_user, name='T', phone_number='0', place='Here', default_rate_per_class=Decimal('100'),
+        )
+        response = self._get(trainer_user)
+        self.assertEqual(response.status_code, 403)
+
+    def test_expands_one_row_per_class_day_using_overrides(self):
+        student = Student.objects.create(name='Schedule Kid', grade='5', source_type='B2C')
+        Enrollment.objects.create(
+            student=student, course=self.course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='15:00', class_days='MON,WED,SUN',
+            day_time_overrides={'SUN': '14:00:00'},
+        )
+        response = self._get(self.admin)
+        self.assertEqual(response.status_code, 200)
+        by_day = {row['day']: row['time'] for row in response.data if not row['is_demo']}
+        self.assertEqual(by_day, {'MON': '15:00:00', 'WED': '15:00:00', 'SUN': '14:00:00'})
+
+    def test_excludes_non_ongoing_enrollments(self):
+        student = Student.objects.create(name='Withdrawn Kid', grade='5', source_type='B2C')
+        Enrollment.objects.create(
+            student=student, course=self.course, trainer=self.trainer,
+            start_date=datetime.date(2026, 1, 1), class_time='15:00', class_days='MON', status='withdrawn',
+        )
+        response = self._get(self.admin)
+        self.assertEqual(response.data, [])
+
+
 class EnrollmentSearchTests(APITestCase):
     """?search= must match student name OR course name OR trainer name
     server-side (see EnrollmentViewSet.search_fields), so a match is found
@@ -1304,7 +1468,7 @@ class PauseResumeServiceTests(TestCase):
 
         with self.assertRaises(Exception) as ctx:
             resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
-        self.assertIn('Mon · 10:00 AM', str(ctx.exception))
+        self.assertIn('Mon at 10:00 AM', str(ctx.exception))
         self.enrollment.refresh_from_db()
         self.assertEqual(self.enrollment.status, 'paused')
         self.assertIsNone(self.enrollment.pauses.get().end_date)

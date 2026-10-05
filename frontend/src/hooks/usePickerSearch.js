@@ -12,13 +12,17 @@ import { useApi } from './useApi'
 export function usePickerSearch() {
   const api = useApi()
 
-  async function trainers(query, { status = 'active', course } = {}) {
+  async function trainers(query, { status = 'active', course, student } = {}) {
     const params = new URLSearchParams()
     if (query) params.set('search', query)
     if (status) params.set('status', status)
     // Restricts to trainers qualified for this course (see Trainer.qualified_courses) —
     // a trainer with no qualified courses set is unrestricted, so still matches here.
     if (course) params.set('course', course)
+    // Restricts to trainers who share a language with this student (see
+    // Trainer.shares_language_with()) — a trainer or student with no languages set
+    // imposes no restriction, so still matches here.
+    if (student) params.set('student', student)
     const data = await api(`/api/trainers/?${params}`, { raw: true })
     return data.results.map((t) => ({ ...t, value: t.id, label: t.name }))
   }

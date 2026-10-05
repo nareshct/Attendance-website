@@ -29,10 +29,15 @@ class DemoClassSerializer(serializers.ModelSerializer):
 
         trainer = attrs.get('trainer') or getattr(self.instance, 'trainer', None)
         course = attrs.get('course') or getattr(self.instance, 'course', None)
+        student = attrs.get('student') or getattr(self.instance, 'student', None)
         # An empty qualified_courses list means "not configured yet" — every course is
         # allowed, same as EnrollmentSerializer's identical check.
         if trainer and course and trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=course.pk).exists():
             raise serializers.ValidationError(
                 f'{trainer.name} is not listed as qualified to teach {course.name}.'
+            )
+        if trainer and student and not trainer.shares_language_with(student):
+            raise serializers.ValidationError(
+                f'{trainer.name} does not share a language with {student.name}.'
             )
         return attrs

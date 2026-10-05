@@ -16,9 +16,11 @@ import TrainerDetailPage from './pages/admin/TrainerDetailPage'
 import ClientsPage from './pages/admin/ClientsPage'
 import ClientDetailPage from './pages/admin/ClientDetailPage'
 import CoursesPage from './pages/admin/CoursesPage'
+import LanguagesPage from './pages/admin/LanguagesPage'
 import CourseMaterialsPage from './pages/admin/CourseMaterialsPage'
 import DemoClassesPage from './pages/admin/DemoClassesPage'
 import EnrollmentsPage from './pages/admin/EnrollmentsPage'
+import SchedulePage from './pages/admin/SchedulePage'
 import BatchesPage from './pages/admin/BatchesPage'
 import BatchDetailPage from './pages/admin/BatchDetailPage'
 import AttendanceRequestsPage from './pages/admin/AttendanceRequestsPage'
@@ -49,8 +51,10 @@ const ADMIN_NAV = [
   { to: '/admin/trainers', label: 'Trainers' },
   { to: '/admin/clients', label: 'Clients' },
   { to: '/admin/courses', label: 'Courses' },
+  { to: '/admin/languages', label: 'Languages' },
   { to: '/admin/demo-classes', label: 'Demo Classes' },
   { to: '/admin/enrollments', label: 'Enrollments' },
+  { to: '/admin/schedule', label: 'Schedule' },
   { to: '/admin/batches', label: 'Batches' },
   { to: '/admin/attendance-requests', label: 'Attendance Requests' },
   { to: '/admin/payouts', label: 'Payouts' },
@@ -167,9 +171,11 @@ export default function App() {
             <Route path="clients" element={<ClientsPage />} />
             <Route path="clients/:id" element={<ClientDetailPage />} />
             <Route path="courses" element={<CoursesPage />} />
+            <Route path="languages" element={<LanguagesPage />} />
             <Route path="course-materials" element={<CourseMaterialsPage />} />
             <Route path="demo-classes" element={<DemoClassesPage />} />
             <Route path="enrollments" element={<EnrollmentsPage />} />
+            <Route path="schedule" element={<SchedulePage />} />
             <Route path="batches" element={<BatchesPage />} />
             <Route path="batches/:id" element={<BatchDetailPage />} />
             <Route path="attendance-requests" element={<AttendanceRequestsPage />} />

@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q
@@ -19,19 +20,90 @@ from .models import (
 DAY_LABELS = {'MON': 'Mon', 'TUE': 'Tue', 'WED': 'Wed', 'THU': 'Thu', 'FRI': 'Fri', 'SAT': 'Sat', 'SUN': 'Sun'}
 
 
-def format_schedule(class_time, class_days):
-    """'Mon, Tue, Wed · 3:00 AM' — mirrors formatDays()/formatTime() in
-    frontend/src/utils/schedule.js. Used to make schedule-conflict messages
-    name the actual clashing slot instead of just saying "at that time".
-    """
-    days = (class_days or '').split(',')
-    day_label = ', '.join(DAY_LABELS[d] for d in DAYS_OF_WEEK if d in days)
-    if not class_time:
-        return day_label
+def _resolve_time(value):
+    """Normalizes a day_time_overrides value to a datetime.time — handles both a
+    freshly-validated time object (straight from a serializer's validated_data) and a
+    plain "HH:MM:SS" string (read back from the JSONField after a save/reload)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return datetime.strptime(value, '%H:%M:%S').time()
+    return value
+
+
+def _format_time_label(class_time):
     period = 'PM' if class_time.hour >= 12 else 'AM'
     hour12 = class_time.hour % 12 or 12
-    time_label = f'{hour12}:{class_time.minute:02d} {period}'
-    return f'{day_label} · {time_label}' if day_label else time_label
+    return f'{hour12}:{class_time.minute:02d} {period}'
+
+
+def format_schedule(class_time, class_days, day_time_overrides=None):
+    """'Mon, Tue, Wed · 3:00 AM' — mirrors formatDays()/formatTime() in
+    frontend/src/utils/schedule.js. With day_time_overrides, groups days by their
+    effective time instead: 'Mon, Wed, Fri at 3:00 PM, Sun at 2:00 PM'.
+    """
+    days = (class_days or '').split(',')
+    ordered_days = [d for d in DAYS_OF_WEEK if d in days]
+    day_time_overrides = day_time_overrides or {}
+
+    if not day_time_overrides:
+        day_label = ', '.join(DAY_LABELS[d] for d in ordered_days)
+        if not class_time:
+            return day_label
+        time_label = _format_time_label(class_time)
+        return f'{day_label} · {time_label}' if day_label else time_label
+
+    # Group days that share the same effective time so a schedule with just one
+    # exception day still reads as one phrase for "the rest" rather than one phrase
+    # per day, e.g. "Mon, Wed, Fri at 3:00 PM, Sun at 2:00 PM" not four separate parts.
+    groups = {}
+    for day in ordered_days:
+        effective = _resolve_time(day_time_overrides.get(day)) or class_time
+        groups.setdefault(effective, []).append(day)
+
+    parts = []
+    for effective, day_group in groups.items():
+        day_label = ', '.join(DAY_LABELS[d] for d in day_group)
+        parts.append(f'{day_label} at {_format_time_label(effective)}' if effective else day_label)
+    return ', '.join(parts)
+
+
+def schedule_conflict_message(trainer, conflict, suffix):
+    """Builds the 'X already has a class <day> at <time> — student (course). <suffix>'
+    message from a find_schedule_conflict() result — shared by every call site
+    (EnrollmentSerializer.validate(), EnrollmentViewSet.transfer()/.assign_substitute(),
+    resume_enrollment()) so the day/time formatting isn't repeated at each one. `suffix`
+    is the only part that varies by call site (what the user can actually do about it —
+    e.g. "Choose a different trainer." for Transfer, which can't change the time, vs.
+    "Choose a different time or trainer." for a new enrollment, which can).
+    """
+    conflict_enrollment, conflict_day = conflict
+    existing_time = conflict_enrollment.effective_time_for_day(conflict_day)
+    time_label = f' at {_format_time_label(existing_time)}' if existing_time else ''
+    return (
+        f'{trainer.name} already has a class {DAY_LABELS[conflict_day]}{time_label} '
+        f'— {conflict_enrollment.student.name} ({conflict_enrollment.course.name}). {suffix}'
+    )
+
+
+def trainer_assignment_blocker(trainer, student=None, course=None):
+    """Returns a reason `trainer` can't be assigned this course/student, or None if
+    there's no objection — rate, course-qualification, and language checks only.
+    Schedule conflicts are handled separately via find_schedule_conflict() +
+    schedule_conflict_message(), since the "what to do about it" suggestion in that
+    message differs by call site (Transfer can't change the time, a new enrollment
+    can). Shared by EnrollmentSerializer.validate() and EnrollmentViewSet.transfer()/
+    .assign_substitute() — each previously repeated these three checks independently.
+    """
+    if course is not None and not trainer.has_rate_for(course):
+        return f'{trainer.name} has no rate set for {course.name} — set a default rate or add a course override first.'
+    # An empty qualified_courses list means "not configured yet" — every course is
+    # allowed, same as before that field existed.
+    if course is not None and trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=course.pk).exists():
+        return f'{trainer.name} is not listed as qualified to teach {course.name}.'
+    if student is not None and not trainer.shares_language_with(student):
+        return f'{trainer.name} does not share a language with {student.name}.'
+    return None
 
 
 def total_amount_for_discount(course, classes_total, discount_percent):
@@ -224,18 +296,32 @@ def resume_enrollment(enrollment, resume_date, user):
     if resume_date < pause.start_date:
         raise ValidationError(f"Resume date can't be before the pause started ({pause.start_date}).")
 
+    # The trainer's availability may have changed while this enrollment was paused
+    # (e.g. an admin narrowed it to weekends-only) — re-check it same as the schedule
+    # conflict below, rather than silently resuming into a slot they're no longer
+    # willing to teach.
+    availability_conflict = find_availability_conflict(
+        enrollment.trainer, enrollment.class_days, enrollment.class_time, enrollment.day_time_overrides,
+    )
+    if availability_conflict:
+        raise ValidationError(
+            availability_message(
+                enrollment.trainer, availability_conflict, 'Resolve that before resuming this enrollment.'
+            )
+        )
+
     # A paused enrollment doesn't occupy the trainer's schedule slot (see
     # find_schedule_conflict — it only checks status='ongoing'), so something else
     # may have been booked into this exact time/day since it was paused. Block the
     # resume rather than silently double-booking the trainer — same check and
     # exclude_enrollment_id pattern as EnrollmentViewSet.transfer/.assign_substitute.
     conflict = find_schedule_conflict(
-        enrollment.trainer, enrollment.class_time, enrollment.class_days, exclude_enrollment_id=enrollment.id,
+        enrollment.trainer, enrollment.class_days, enrollment.class_time,
+        day_time_overrides=enrollment.day_time_overrides, exclude_enrollment_id=enrollment.id,
     )
     if conflict is not None:
         raise ValidationError(
-            f'{enrollment.trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} '
-            f'— {conflict.student.name} ({conflict.course.name}). Resolve that conflict before resuming this enrollment.'
+            schedule_conflict_message(enrollment.trainer, conflict, 'Resolve that conflict before resuming this enrollment.')
         )
 
     pause.end_date = resume_date
@@ -327,17 +413,23 @@ def _times_overlap(time_a, time_b):
     return abs(minutes_a - minutes_b) < CLASS_DURATION_MINUTES
 
 
-def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_id=None, date_range=None):
+def find_schedule_conflict(trainer, class_days, class_time, day_time_overrides=None, exclude_enrollment_id=None, date_range=None):
     """The first ongoing enrollment that would clash with `trainer` teaching a
-    CLASS_DURATION_MINUTES-long class starting at `class_time` on any of
-    `class_days` — i.e. a start time within one class length of an existing one
-    (not just an identical start time — two 1-hour classes at 1:00 and 1:30
-    genuinely overlap even though neither start time matches the other), on at
-    least one overlapping day. Checks both the trainer's own
-    permanently-assigned enrollments and anything they're currently covering as
-    a substitute. Used to hard-block both a permanent Transfer and a new
-    SubstituteAssignment from double-booking a trainer. Returns None if there's
-    no conflict.
+    CLASS_DURATION_MINUTES-long class on any of `class_days`, at `class_time` by
+    default or `day_time_overrides[day]` on days that have one — i.e. a start time
+    within one class length of an existing one (not just an identical start time) on
+    at least one shared day. Checks both the trainer's own permanently-assigned
+    enrollments and anything they're currently covering as a substitute.
+
+    Since each side's time can now vary per day (day_time_overrides), this can't
+    be one flat time-vs-time comparison the way it could when every day shared one
+    class_time — it has to resolve and compare each *shared* day's effective time
+    individually: two schedules can clash on Sunday but not on Monday even though
+    both days are common to both, if an override makes Sunday's time different.
+
+    Returns `(conflicting_enrollment, conflicting_day)`, or None if there's no
+    conflict — the day is needed by schedule_conflict_message() to name the
+    specific slot that clashed, not the whole schedule.
 
     `date_range` (start, end), when given, additionally scopes the substitute
     side of the check to assignments that overlap that range — irrelevant for
@@ -346,7 +438,20 @@ def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_i
     """
     if not class_time or not class_days:
         return None
-    days = set(class_days.split(','))
+    requested_days = set(class_days.split(','))
+    day_time_overrides = day_time_overrides or {}
+
+    def requested_time_for_day(day):
+        return _resolve_time(day_time_overrides.get(day)) or class_time
+
+    def check(enrollment):
+        shared_days = requested_days & set((enrollment.class_days or '').split(','))
+        for day in shared_days:
+            existing_time = enrollment.effective_time_for_day(day)
+            requested_time = requested_time_for_day(day)
+            if existing_time and requested_time and _times_overlap(existing_time, requested_time):
+                return day
+        return None
 
     # Overlap can't be expressed as a single equality filter, so this pulls every
     # one of the trainer's ongoing enrollments (a trainer's own roster is small —
@@ -355,12 +460,9 @@ def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_i
     if exclude_enrollment_id:
         own = own.exclude(id=exclude_enrollment_id)
     for enrollment in own:
-        if (
-            enrollment.class_time
-            and _times_overlap(enrollment.class_time, class_time)
-            and days & set((enrollment.class_days or '').split(','))
-        ):
-            return enrollment
+        day = check(enrollment)
+        if day:
+            return enrollment, day
 
     covering = SubstituteAssignment.objects.filter(substitute_trainer=trainer).select_related('enrollment')
     if exclude_enrollment_id:
@@ -376,11 +478,34 @@ def find_schedule_conflict(trainer, class_time, class_days, exclude_enrollment_i
         # docstring) would incorrectly count as "still busy" forever.
         covering = covering.filter(end_date__gte=timezone.localdate())
     for assignment in covering:
-        if (
-            assignment.enrollment.class_time
-            and _times_overlap(assignment.enrollment.class_time, class_time)
-            and days & set((assignment.enrollment.class_days or '').split(','))
-        ):
-            return assignment.enrollment
+        day = check(assignment.enrollment)
+        if day:
+            return assignment.enrollment, day
 
     return None
+
+
+def find_availability_conflict(trainer, class_days, class_time, day_time_overrides=None):
+    """The first day in `class_days` where `trainer` isn't available at its effective
+    time (a day_time_overrides entry if one exists for that day, else class_time) — or
+    None if every day is fine. An empty Trainer.availability means unrestricted (see
+    Trainer.is_available_at()), so this only ever blocks once an admin has actually set
+    something. Returns `(day, effective_time)`, not an enrollment — there's no clashing
+    row to point to, unlike find_schedule_conflict().
+    """
+    if not trainer.availability or not class_time or not class_days:
+        return None
+    day_time_overrides = day_time_overrides or {}
+    for day in class_days.split(','):
+        effective_time = _resolve_time(day_time_overrides.get(day)) or class_time
+        if not trainer.is_available_at(day, effective_time):
+            return day, effective_time
+    return None
+
+
+def availability_message(trainer, conflict, suffix):
+    """Builds the "X isn't available <day> at <time>. <suffix>" message from a
+    find_availability_conflict() result — same suffix-varies-by-call-site convention
+    as schedule_conflict_message()."""
+    day, time = conflict
+    return f"{trainer.name} isn't available {DAY_LABELS[day]} at {_format_time_label(time)}. {suffix}"

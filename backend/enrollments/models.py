@@ -1,6 +1,8 @@
+from datetime import datetime
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -29,6 +31,15 @@ class Enrollment(models.Model):
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='ongoing')
     class_time = models.TimeField(null=True, blank=True)
     class_days = models.CharField(max_length=50, blank=True, default='', help_text='Comma-separated day codes, e.g. MON,WED,FRI')
+    # Per-day exceptions to class_time — e.g. {"SUN": "14:00:00"} means Sunday's class is
+    # at 2pm even though class_time (every other day's default) is 3pm. A day absent from
+    # this dict just uses class_time, so an empty dict (the default) behaves exactly like
+    # before this field existed — every day shares one time. Keys are restricted to days
+    # actually in class_days — see EnrollmentSerializer.validate_day_time_overrides().
+    # encoder=DjangoJSONEncoder so a datetime.time value (as produced by
+    # EnrollmentSerializer's DictField(child=TimeField())) serializes to a plain
+    # "HH:MM:SS" string automatically — read back the same way by effective_time_for_day().
+    day_time_overrides = models.JSONField(default=dict, blank=True, encoder=DjangoJSONEncoder)
     # Snapshots of the trainer's/client's per-class rate at enrollment time. Despite being
     # called a "snapshot," these ARE read live by payout/billing math (clients/services.py's
     # client_totals, billing/services.py's trainer_totals_for_range/b2c_totals_for_range,
@@ -55,6 +66,15 @@ class Enrollment(models.Model):
 
     def __str__(self):
         return f'{self.student.name} — {self.course.name} (batch {self.batch_number})'
+
+    def effective_time_for_day(self, day):
+        """This enrollment's class time on a specific day code (e.g. 'SUN') — the
+        day_time_overrides entry for that day if one exists, else the default
+        class_time. Returns a datetime.time, or None if neither is set."""
+        override = self.day_time_overrides.get(day)
+        if override:
+            return datetime.strptime(override, '%H:%M:%S').time()
+        return self.class_time
 
     def sync_completion_status(self):
         """Flip status between 'ongoing' and 'completed' to match classes_completed vs

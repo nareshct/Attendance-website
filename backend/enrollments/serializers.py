@@ -8,12 +8,15 @@ from students.models import Student
 
 from .models import DAYS_OF_WEEK, Enrollment, PaymentInstallment, PaymentPlan, SubstituteAssignment
 from .services import (
+    availability_message,
     create_payment_plan,
+    find_availability_conflict,
     find_schedule_conflict,
-    format_schedule,
     recalculate_payment_plan,
+    schedule_conflict_message,
     sync_enrollment_status_after_classes_total_change,
     total_amount_for_discount,
+    trainer_assignment_blocker,
     upfront_payment_for,
 )
 
@@ -68,6 +71,11 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     student_source_type = serializers.CharField(source='student.source_type', read_only=True)
     course_name = serializers.CharField(source='course.name', read_only=True)
     trainer_name = serializers.CharField(source='trainer.name', read_only=True)
+    # Per-day exceptions to class_time — see Enrollment.day_time_overrides. A plain
+    # DictField(child=TimeField()) (not the model's raw JSONField) so each value is
+    # validated/parsed as a real time the same way class_time is, and keys are checked
+    # against the resolved class_days in validate() below.
+    day_time_overrides = serializers.DictField(child=serializers.TimeField(), required=False)
 
     # Write-only, B2C-only payment plan input — see create(). Never serialized back out
     # of this endpoint (MyStudentsView reuses this serializer for trainers, who shouldn't
@@ -100,7 +108,8 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'student', 'student_name', 'student_source_type', 'course', 'course_name', 'trainer', 'trainer_name',
             'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status',
-            'current_pause_start', 'demo_source_date', 'last_class_date', 'class_time', 'class_days', 'payment_type',
+            'current_pause_start', 'demo_source_date', 'last_class_date', 'class_time', 'class_days',
+            'day_time_overrides', 'payment_type',
             'discount_percent', 'trainer_rate_per_class', 'client_rate_per_class',
         ]
         read_only_fields = ['batch_number', 'classes_completed', 'status']
@@ -140,17 +149,11 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         trainer = attrs.get('trainer') or getattr(self.instance, 'trainer', None)
         course = attrs.get('course') or getattr(self.instance, 'course', None)
-        if trainer and course and not trainer.has_rate_for(course):
-            raise serializers.ValidationError(
-                f'{trainer.name} has no rate set for {course.name} — set a default rate or add a course override first.'
-            )
-        # An empty qualified_courses list means "not configured yet" — every course is
-        # allowed, same as before this field existed — so this only ever restricts a
-        # trainer once an admin has actually opted them into a specific course list.
-        if trainer and course and trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=course.pk).exists():
-            raise serializers.ValidationError(
-                f'{trainer.name} is not listed as qualified to teach {course.name}.'
-            )
+        student = attrs.get('student') or getattr(self.instance, 'student', None)
+        if trainer:
+            blocker = trainer_assignment_blocker(trainer, student=student, course=course)
+            if blocker:
+                raise serializers.ValidationError(blocker)
 
         # Block double-booking a trainer at the same day/time — the same check already
         # applied to Transfer and Substitute (see EnrollmentViewSet), just also enforced
@@ -158,15 +161,29 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         # first place.
         class_time = attrs.get('class_time') or getattr(self.instance, 'class_time', None)
         class_days = attrs.get('class_days') or getattr(self.instance, 'class_days', None)
+        day_time_overrides = attrs.get('day_time_overrides')
+        if day_time_overrides is None:
+            day_time_overrides = getattr(self.instance, 'day_time_overrides', None)
+        if day_time_overrides and class_days:
+            invalid = set(day_time_overrides) - set(class_days.split(','))
+            if invalid:
+                raise serializers.ValidationError(
+                    {'day_time_overrides': f'{", ".join(sorted(invalid))} not in class_days.'}
+                )
         if trainer and class_time and class_days:
+            availability_conflict = find_availability_conflict(trainer, class_days, class_time, day_time_overrides)
+            if availability_conflict:
+                raise serializers.ValidationError(
+                    availability_message(trainer, availability_conflict, 'Choose a different time or trainer.')
+                )
+
             conflict = find_schedule_conflict(
-                trainer, class_time, class_days,
+                trainer, class_days, class_time, day_time_overrides=day_time_overrides,
                 exclude_enrollment_id=self.instance.id if self.instance else None,
             )
             if conflict is not None:
                 raise serializers.ValidationError(
-                    f'{trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} '
-                    f'— {conflict.student.name} ({conflict.course.name}). Choose a different time or trainer.'
+                    schedule_conflict_message(trainer, conflict, 'Choose a different time or trainer.')
                 )
 
         # start_date defaults to "today" at creation time (see create()) — often wrong

@@ -22,6 +22,7 @@ from billing.services import (
 )
 from config.models import AuthToken
 from config.permissions import IsAdmin, IsTrainer
+from students.models import Student
 
 from .models import Trainer, TrainerCourseRate
 from .serializers import TrainerCourseRateSerializer, TrainerSerializer
@@ -56,7 +57,7 @@ class TrainerViewSet(ModelViewSet):
             Payout.objects.filter(trainer=OuterRef('pk'), paid_status='pending')
             .order_by().values('trainer').annotate(total=Sum('total_amount')).values('total')
         )
-        qs = Trainer.objects.all().order_by('name').prefetch_related('course_rates', 'qualified_courses').annotate(
+        qs = Trainer.objects.all().order_by('name').prefetch_related('course_rates', 'qualified_courses', 'languages').annotate(
             active_student_count=Count('enrollments', filter=Q(enrollments__status__in=['ongoing', 'paused'])),
             pending_payout_amount=Coalesce(Subquery(pending_payouts), Decimal('0.00')),
         )
@@ -74,6 +75,18 @@ class TrainerViewSet(ModelViewSet):
             has_this_course = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__id=course_param)
             has_no_qualified_courses = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__isnull=True)
             qs = qs.filter(Q(pk__in=Subquery(has_this_course.values('pk'))) | Q(pk__in=Subquery(has_no_qualified_courses.values('pk'))))
+        # Restricts to trainers who share a language with this student (see
+        # Trainer.shares_language_with()) — same Exists()/Subquery fan-out-avoidance
+        # pattern as the course filter above. A student with no languages set imposes no
+        # restriction, same as a trainer with no languages set being unrestricted.
+        student_param = self.request.query_params.get('student')
+        if student_param:
+            student = Student.objects.filter(pk=student_param).first()
+            student_language_ids = list(student.languages.values_list('id', flat=True)) if student else []
+            if student_language_ids:
+                has_shared_language = Trainer.objects.filter(pk=OuterRef('pk'), languages__id__in=student_language_ids)
+                has_no_languages = Trainer.objects.filter(pk=OuterRef('pk'), languages__isnull=True)
+                qs = qs.filter(Q(pk__in=Subquery(has_shared_language.values('pk'))) | Q(pk__in=Subquery(has_no_languages.values('pk'))))
         return qs
 
     def perform_create(self, serializer):

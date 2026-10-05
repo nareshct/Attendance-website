@@ -55,6 +55,7 @@ class EnrollmentHistorySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'course', 'course_name', 'trainer', 'trainer_name', 'batch_number',
             'classes_completed', 'classes_total', 'start_date', 'status', 'class_time', 'class_days',
+            'day_time_overrides',
         ]
 
 
@@ -95,7 +96,7 @@ class StudentViewSet(ModelViewSet):
     # select_related('client') because StudentSerializer.client_name traverses
     # student.client.company_name — without it, listing B2B students triggers one extra
     # query per row (confirmed via reports/scale_audit.py: 44 queries for a 100-row page).
-    queryset = Student.objects.select_related('client').order_by('name')
+    queryset = Student.objects.select_related('client').prefetch_related('languages').order_by('name')
     serializer_class = StudentSerializer
     # ?search= matches against name OR student_id (case-insensitive substring) — mirrors
     # what StudentsPage.jsx's search box used to do client-side over just the loaded
@@ -287,6 +288,7 @@ class StudentViewSet(ModelViewSet):
                 if gate == 'blocked':
                     row['class_time'] = None
                     row['class_days'] = ''
+                    row['day_time_overrides'] = {}
                 rows.append(row)
             data['enrollments'] = rows
             return Response(data)

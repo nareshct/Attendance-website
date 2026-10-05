@@ -10,7 +10,7 @@ import { useApi } from '../../hooks/useApi'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate, formatDateRange } from '../../utils/date'
-import { DAY_OPTIONS, formatDays, formatTime } from '../../utils/schedule'
+import { DAY_OPTIONS, effectiveTimeForDay, formatScheduleBreakdown, formatTime } from '../../utils/schedule'
 
 const PAYMENT_PLAN_OPTIONS = [
   { value: 'two_installments', label: 'Two installments (10th class)' },
@@ -28,7 +28,7 @@ const UPFRONT_MILESTONE = {
 }
 
 const EMPTY_FORM = {
-  student: '', course: '', trainer: '', class_time: '', class_days: [],
+  student: '', course: '', trainer: '', class_time: '', class_days: [], day_time_overrides: {},
   payment_type: '', discount_percent: '0', classes_total: '24',
   trainer_rate_per_class: '', client_rate_per_class: '',
 }
@@ -51,6 +51,17 @@ function trainerIsQualifiedForCourse(trainer, courseId) {
   const qualified = trainer.qualified_courses || []
   if (qualified.length === 0) return true
   return qualified.some((c) => String(c) === String(courseId))
+}
+
+// Mirrors Trainer.shares_language_with() — either side having no languages set means
+// unrestricted, so this only ever blocks once both the trainer and the student have an
+// actual language list configured with no overlap between them.
+function trainerSharesLanguageWithStudent(trainer, student) {
+  if (!trainer || !student) return true
+  const trainerLanguages = trainer.languages || []
+  const studentLanguages = student.languages || []
+  if (trainerLanguages.length === 0 || studentLanguages.length === 0) return true
+  return trainerLanguages.some((l) => studentLanguages.some((sl) => String(sl) === String(l)))
 }
 
 // Mirrors Trainer.rate_for() / Client.rate_for(): an explicit per-course override, else
@@ -79,30 +90,41 @@ function timesOverlap(a, b) {
   return Math.abs(timeToMinutes(a) - timeToMinutes(b)) < CLASS_DURATION_MINUTES
 }
 
-// Mirrors find_schedule_conflict() in enrollments/services.py: an overlapping
-// start time (not just an identical one), at least one overlapping class_day, on
-// either the trainer's own ongoing enrollments or anything they're currently
-// covering as a substitute. Only checks against enrollments/substitute
-// assignments already loaded client-side — a best-effort pre-check, not a
-// replacement for the backend's own check.
-function findScheduleConflict(trainerId, classTime, classDays, enrollments, substituteAssignments, excludeEnrollmentId = null) {
+// Mirrors find_schedule_conflict() in enrollments/services.py: resolves each
+// *shared* day's effective time (a day_time_overrides entry if one exists for that
+// day, else the flat classTime) and checks overlap per day — not one flat time check
+// across the whole day set, since different days can now carry different times.
+// Checks either the trainer's own ongoing enrollments or anything they're currently
+// covering as a substitute. Only checks against enrollments/substitute assignments
+// already loaded client-side — a best-effort pre-check, not a replacement for the
+// backend's own check. Returns { enrollment, day } or null.
+function findScheduleConflict(trainerId, classTime, classDays, dayTimeOverrides, enrollments, substituteAssignments, excludeEnrollmentId = null) {
   if (!trainerId || !classTime || classDays.length === 0) return null
-  const daysSet = new Set(classDays)
-  const overlapsDays = (days) => (days || '').split(',').some((d) => daysSet.has(d))
+  const requestedDays = new Set(classDays)
+  const requestedTimeForDay = (day) => dayTimeOverrides?.[day] || classTime
 
-  const own = enrollments.find((e) =>
-    String(e.trainer) === String(trainerId) && e.status === 'ongoing' && e.id !== excludeEnrollmentId &&
-    e.class_time && timesOverlap((e.class_time || '').slice(0, 5), classTime) && overlapsDays(e.class_days)
-  )
-  if (own) return own
+  function conflictingDay(entry) {
+    if (!entry.class_time) return null
+    const sharedDays = (entry.class_days || '').split(',').filter((d) => requestedDays.has(d))
+    for (const day of sharedDays) {
+      const existingTime = effectiveTimeForDay(entry, day).slice(0, 5)
+      if (timesOverlap(existingTime, requestedTimeForDay(day))) return day
+    }
+    return null
+  }
+
+  for (const e of enrollments) {
+    if (String(e.trainer) !== String(trainerId) || e.status !== 'ongoing' || e.id === excludeEnrollmentId) continue
+    const day = conflictingDay(e)
+    if (day) return { enrollment: e, day }
+  }
 
   for (const sa of substituteAssignments) {
     if (String(sa.substitute_trainer) !== String(trainerId)) continue
     const covered = enrollments.find((e) => e.id === sa.enrollment)
     if (!covered || covered.id === excludeEnrollmentId) continue
-    if (covered.class_time && timesOverlap((covered.class_time || '').slice(0, 5), classTime) && overlapsDays(covered.class_days)) {
-      return covered
-    }
+    const day = conflictingDay(covered)
+    if (day) return { enrollment: covered, day }
   }
   return null
 }
@@ -163,10 +185,29 @@ export default function EnrollmentsPage() {
   }, [loadSubstituteAssignments])
 
   function toggleDay(code) {
-    setForm((f) => ({
-      ...f,
-      class_days: f.class_days.includes(code) ? f.class_days.filter((d) => d !== code) : [...f.class_days, code],
-    }))
+    setForm((f) => {
+      const selected = f.class_days.includes(code)
+      // Deselecting a day drops any override set for it too — an override for a day
+      // that's no longer part of the schedule has nothing to apply to.
+      const { [code]: _dropped, ...remainingOverrides } = f.day_time_overrides
+      return {
+        ...f,
+        class_days: selected ? f.class_days.filter((d) => d !== code) : [...f.class_days, code],
+        day_time_overrides: selected ? remainingOverrides : f.day_time_overrides,
+      }
+    })
+  }
+
+  // Per-day override for one of the already-selected class_days — left blank, that day
+  // just uses the form's main class_time (see format_schedule()'s "day absent from the
+  // dict uses the default" convention on the backend).
+  function setDayTimeOverride(code, value) {
+    setForm((f) => {
+      const next = { ...f.day_time_overrides }
+      if (value) next[code] = value
+      else delete next[code]
+      return { ...f, day_time_overrides: next }
+    })
   }
 
   const upfrontMilestone = UPFRONT_MILESTONE[form.payment_type]
@@ -206,10 +247,20 @@ export default function EnrollmentsPage() {
       return
     }
 
-    const conflict = findScheduleConflict(form.trainer, form.class_time, form.class_days, enrollments, substituteAssignments)
+    if (selectedTrainer && selectedStudent && !trainerSharesLanguageWithStudent(selectedTrainer, selectedStudent)) {
+      setCreateError(`${selectedTrainer.name} does not share a language with ${selectedStudent.name}.`)
+      return
+    }
+
+    const conflict = findScheduleConflict(
+      form.trainer, form.class_time, form.class_days, form.day_time_overrides, enrollments, substituteAssignments,
+    )
     if (selectedTrainer && conflict) {
+      const conflictTime = effectiveTimeForDay(conflict.enrollment, conflict.day)
       setCreateError(
-        `${selectedTrainer.name} already has a class ${formatDays(conflict.class_days)} · ${formatTime(conflict.class_time)} — ${conflict.student_name} (${conflict.course_name}). Choose a different time or trainer.`
+        `${selectedTrainer.name} already has a class ${DAY_OPTIONS.find((d) => d.code === conflict.day)?.label} at `
+        + `${formatTime(conflictTime)} — ${conflict.enrollment.student_name} (${conflict.enrollment.course_name}). `
+        + 'Choose a different time or trainer.'
       )
       return
     }
@@ -230,6 +281,7 @@ export default function EnrollmentsPage() {
           trainer: Number(form.trainer),
           class_time: form.class_time,
           class_days: form.class_days.join(','),
+          day_time_overrides: form.day_time_overrides,
           classes_total: Number(form.classes_total) || 24,
           ...(form.trainer_rate_per_class !== '' ? { trainer_rate_per_class: form.trainer_rate_per_class } : {}),
           ...(selectedStudent?.source_type === 'B2B' && form.client_rate_per_class !== '' ? {
@@ -484,6 +536,7 @@ export default function EnrollmentsPage() {
   const [editCourse, setEditCourse] = useState('')
   const [editClassTime, setEditClassTime] = useState('')
   const [editClassDays, setEditClassDays] = useState([])
+  const [editDayTimeOverrides, setEditDayTimeOverrides] = useState({})
   const [editClassesTotal, setEditClassesTotal] = useState('')
   const [editStartDate, setEditStartDate] = useState('')
   const [editTrainerRate, setEditTrainerRate] = useState('')
@@ -508,6 +561,9 @@ export default function EnrollmentsPage() {
     setEditCourse(String(enrollment.course))
     setEditClassTime((enrollment.class_time || '').slice(0, 5))
     setEditClassDays((enrollment.class_days || '').split(',').filter(Boolean))
+    setEditDayTimeOverrides(
+      Object.fromEntries(Object.entries(enrollment.day_time_overrides || {}).map(([d, t]) => [d, t.slice(0, 5)]))
+    )
     setEditClassesTotal(String(enrollment.classes_total))
     setEditStartDate(enrollment.start_date || '')
     setEditTrainerRate(enrollment.trainer_rate_per_class != null ? String(enrollment.trainer_rate_per_class) : '')
@@ -532,6 +588,7 @@ export default function EnrollmentsPage() {
     setEditCourse('')
     setEditClassTime('')
     setEditClassDays([])
+    setEditDayTimeOverrides({})
     setEditClassesTotal('')
     setEditStartDate('')
     setEditTrainerRate('')
@@ -549,6 +606,22 @@ export default function EnrollmentsPage() {
 
   function toggleEditDay(code) {
     setEditClassDays((days) => (days.includes(code) ? days.filter((d) => d !== code) : [...days, code]))
+    // Deselecting a day drops any override set for it too — same cleanup as toggleDay()
+    // on the New Enrollment form.
+    setEditDayTimeOverrides((overrides) => {
+      if (!(code in overrides)) return overrides
+      const { [code]: _dropped, ...rest } = overrides
+      return rest
+    })
+  }
+
+  function setEditDayTimeOverride(code, value) {
+    setEditDayTimeOverrides((overrides) => {
+      const next = { ...overrides }
+      if (value) next[code] = value
+      else delete next[code]
+      return next
+    })
   }
 
   async function handleEditSchedule(enrollmentId) {
@@ -565,6 +638,7 @@ export default function EnrollmentsPage() {
           course: Number(editCourse),
           class_time: editClassTime,
           class_days: editClassDays.join(','),
+          day_time_overrides: editDayTimeOverrides,
           classes_total: Number(editClassesTotal),
           start_date: editStartDate,
           ...(editTrainerRate !== '' ? { trainer_rate_per_class: editTrainerRate } : {}),
@@ -694,7 +768,7 @@ export default function EnrollmentsPage() {
                   trainer_rate_per_class: trainer ? String(rateForCourse(trainer, f.course) ?? '') : f.trainer_rate_per_class,
                 }))
               }}
-              loadOptions={(q) => pickerSearch.trainers(q, { course: selectedCourse?.id })}
+              loadOptions={(q) => pickerSearch.trainers(q, { course: selectedCourse?.id, student: form.student })}
             />
             <input
               required
@@ -743,6 +817,28 @@ export default function EnrollmentsPage() {
                 ))}
               </div>
             </div>
+            {form.class_days.length > 0 && (
+              <div className="sm:col-span-2">
+                <p className="text-sm text-text-secondary mb-1">Per-day time (optional)</p>
+                <p className="text-xs text-text-tertiary mb-2">
+                  Leave a day blank to use the class time above — only fill one in if that day runs at a different time.
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {DAY_OPTIONS.filter((d) => form.class_days.includes(d.code)).map((d) => (
+                    <div key={d.code} className="flex items-center gap-2">
+                      <span className="text-xs text-text-secondary w-8 shrink-0">{d.label}</span>
+                      <input
+                        type="time"
+                        placeholder={form.class_time}
+                        value={form.day_time_overrides[d.code] || ''}
+                        onChange={(e) => setDayTimeOverride(d.code, e.target.value)}
+                        className="input"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {selectedStudent?.source_type === 'B2B' && (
               <>
                 <div className="self-start">
@@ -897,6 +993,28 @@ export default function EnrollmentsPage() {
               ))}
             </div>
           </div>
+          {editClassDays.length > 0 && (
+            <div>
+              <label className="block text-xs text-text-secondary mb-1">Per-day time (optional)</label>
+              <p className="text-xs text-text-tertiary mb-2">
+                Leave a day blank to use the class time above — only fill one in if that day runs at a different time.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {DAY_OPTIONS.filter((d) => editClassDays.includes(d.code)).map((d) => (
+                  <div key={d.code} className="flex items-center gap-2">
+                    <span className="text-xs text-text-secondary w-8 shrink-0">{d.label}</span>
+                    <input
+                      type="time"
+                      placeholder={editClassTime}
+                      value={editDayTimeOverrides[d.code] || ''}
+                      onChange={(ev) => setEditDayTimeOverride(d.code, ev.target.value)}
+                      className="input"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="pt-2 border-t border-gray-100">
             <label className="block text-xs text-text-secondary mb-1">Start date</label>
             <input type="date" value={editStartDate} onChange={(ev) => setEditStartDate(ev.target.value)} className="input" />
@@ -954,7 +1072,10 @@ export default function EnrollmentsPage() {
             placeholder="Search trainer…"
             value={transferTrainer}
             onChange={setTransferTrainer}
-            loadOptions={(q) => pickerSearch.trainers(q, { course: transferEnrollment?.course }).then((ts) => ts.filter((t) => t.id !== transferEnrollment?.trainer))}
+            loadOptions={(q) =>
+              pickerSearch.trainers(q, { course: transferEnrollment?.course, student: transferEnrollment?.student })
+                .then((ts) => ts.filter((t) => t.id !== transferEnrollment?.trainer))
+            }
           />
           <Alert>{transferError}</Alert>
           <div className="flex justify-end gap-3">
@@ -977,7 +1098,10 @@ export default function EnrollmentsPage() {
             placeholder="Search substitute trainer…"
             value={substituteTrainer}
             onChange={setSubstituteTrainer}
-            loadOptions={(q) => pickerSearch.trainers(q, { course: substituteEnrollment?.course }).then((ts) => ts.filter((t) => t.id !== substituteEnrollment?.trainer))}
+            loadOptions={(q) =>
+              pickerSearch.trainers(q, { course: substituteEnrollment?.course, student: substituteEnrollment?.student })
+                .then((ts) => ts.filter((t) => t.id !== substituteEnrollment?.trainer))
+            }
           />
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1147,7 +1271,7 @@ export default function EnrollmentsPage() {
                 <td className="table-cell">{e.course_name}</td>
                 <td className="table-cell">{e.trainer_name}</td>
                 <td className="table-cell text-text-secondary">
-                  {formatDays(e.class_days)}{e.class_time && ` · ${formatTime(e.class_time)}`}
+                  {formatScheduleBreakdown(e.class_days, e.class_time, e.day_time_overrides)}
                 </td>
                 <td className="table-cell">{e.batch_number}</td>
                 <td className="table-cell tabular-nums">{e.classes_completed}/{e.classes_total}</td>

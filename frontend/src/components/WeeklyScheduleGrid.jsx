@@ -1,5 +1,5 @@
 import { formatDate } from '../utils/date'
-import { DAY_OPTIONS, dayCodeForDate, formatTime } from '../utils/schedule'
+import { DAY_OPTIONS, dayCodeForDate, effectiveTimeForDay, formatTime } from '../utils/schedule'
 
 const SCHEDULE_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
   .map((code) => DAY_OPTIONS.find((d) => d.code === code))
@@ -39,12 +39,16 @@ function buildScheduleGrid(enrollments, demoClasses) {
   enrollments
     .filter((e) => e.status === 'ongoing' && e.class_time && e.class_days)
     .forEach((e) => {
-      const hour = Number(e.class_time.split(':')[0])
       e.class_days.split(',').forEach((day) => {
         if (!grid[day]) return
+        // Each day resolves its own effective time (a day_time_overrides entry if one
+        // exists for it, else e.class_time) — days of the same enrollment can land in
+        // different hour rows once overrides are involved, not just one shared row.
+        const time = effectiveTimeForDay(e, day)
+        const hour = Number(time.split(':')[0])
         if (!grid[day][hour]) grid[day][hour] = []
         grid[day][hour].push({
-          key: `e-${e.id}`, student_name: e.student_name, course_name: e.course_name, time: e.class_time, isDemo: false,
+          key: `e-${e.id}-${day}`, student_name: e.student_name, course_name: e.course_name, time, isDemo: false,
         })
       })
     })

@@ -1,9 +1,19 @@
+from datetime import datetime
+
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from courses.models import Course
+from languages.models import Language
+
+
+def _parse_time(value):
+    """'HH:MM:SS' (as read back from a JSONField, or sent by the frontend's
+    <input type="time"> as 'HH:MM') -> datetime.time."""
+    return datetime.strptime(value, '%H:%M:%S' if value.count(':') == 2 else '%H:%M').time()
 
 
 class Trainer(models.Model):
@@ -29,6 +39,19 @@ class Trainer(models.Model):
     # to only the courses listed here — see EnrollmentSerializer.validate()/
     # DemoClassSerializer.validate().
     qualified_courses = models.ManyToManyField(Course, blank=True, related_name='qualified_trainers')
+    # Which languages this trainer can teach in — same "empty = unrestricted" convention
+    # as qualified_courses. Checked against Student.languages (see shares_language_with())
+    # by EnrollmentSerializer.validate()/DemoClassSerializer.validate()/
+    # EnrollmentViewSet.transfer()/assign_substitute() before a trainer is assigned.
+    languages = models.ManyToManyField(Language, blank=True, related_name='speaking_trainers')
+    # Which days/time-windows this trainer is willing to teach — e.g.
+    # {"SAT": [["09:00", "13:00"]], "SUN": [["10:00", "16:00"]]} for "weekends only,
+    # mornings on Saturday." Empty dict (the default) = unrestricted, same convention as
+    # qualified_courses/languages — every existing trainer stays unaffected until an
+    # admin opts in. Once non-empty, a day absent from it entirely means unavailable
+    # that whole day. Checked alongside schedule conflicts by find_schedule_conflict()'s
+    # callers in enrollments/services.py.
+    availability = models.JSONField(default=dict, blank=True, encoder=DjangoJSONEncoder)
 
     def save(self, *args, **kwargs):
         if self.pk:
@@ -72,6 +95,25 @@ class Trainer(models.Model):
 
     def has_rate_for(self, course):
         return self.rate_for(course) is not None
+
+    def shares_language_with(self, student):
+        """True if either side has no language set (unrestricted — same convention as
+        qualified_courses), or the two have at least one language in common."""
+        if not self.languages.exists() or not student.languages.exists():
+            return True
+        return self.languages.filter(pk__in=student.languages.all()).exists()
+
+    def is_available_at(self, day, time):
+        """Whether this trainer is willing to teach on `day` (a DAYS_OF_WEEK code, e.g.
+        'SAT') at `time` (a datetime.time) — True if availability is empty (unrestricted,
+        same convention as qualified_courses/languages), else True only if `day` has at
+        least one [start, end] window containing `time`."""
+        if not self.availability:
+            return True
+        for start, end in self.availability.get(day, []):
+            if _parse_time(start) <= time <= _parse_time(end):
+                return True
+        return False
 
 
 class TrainerCourseRate(models.Model):

@@ -4,6 +4,7 @@ from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from clients.models import Client
+from languages.models import Language
 
 
 class Student(models.Model):
@@ -24,6 +25,9 @@ class Student(models.Model):
     parent_phone_number = models.CharField(max_length=20, blank=True, default='')
     source_type = models.CharField(max_length=3, choices=SOURCE_CHOICES)
     client = models.ForeignKey(Client, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
+    # Which languages this student is comfortable learning in — same "empty = no
+    # preference" convention as Trainer.qualified_courses. See Trainer.shares_language_with().
+    languages = models.ManyToManyField(Language, blank=True, related_name='speaking_students')
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
     created_at = models.DateTimeField(auto_now_add=True)
 

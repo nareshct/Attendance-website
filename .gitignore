@@ -20,3 +20,6 @@ documentation.html
 documentation.pdf
 qa-audit-report.pdf
 test_batch_import_100.xlsx
+
+# Playwright MCP tool output (screenshots/console logs from browser testing)
+.playwright-mcp/

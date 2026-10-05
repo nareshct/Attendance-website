@@ -1,9 +1,14 @@
+from datetime import datetime
+
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
 from courses.models import Course
+from languages.models import Language
 
 from .models import Trainer, TrainerCourseRate
+
+_VALID_DAYS = {'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'}
 
 
 class TrainerCourseRateSerializer(serializers.ModelSerializer):
@@ -31,6 +36,8 @@ class TrainerSerializer(serializers.ModelSerializer):
     rates = TrainerCourseRateInputSerializer(many=True, write_only=True, required=False)
     qualified_courses = serializers.PrimaryKeyRelatedField(many=True, queryset=Course.objects.all(), required=False)
     qualified_course_names = serializers.SerializerMethodField()
+    languages = serializers.PrimaryKeyRelatedField(many=True, queryset=Language.objects.all(), required=False)
+    language_names = serializers.SerializerMethodField()
     # Annotated on TrainerViewSet.get_queryset() — fall back to a live query for callers
     # that build a Trainer instance outside that queryset (e.g. serializer.save() in create()).
     active_student_count = serializers.SerializerMethodField()
@@ -42,12 +49,35 @@ class TrainerSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'trainer_id', 'name', 'phone_number', 'place', 'status', 'default_rate_per_class',
             'username', 'password', 'email', 'course_rates', 'rates', 'qualified_courses',
-            'qualified_course_names', 'active_student_count', 'payout_pending', 'enrollment_rate_overrides',
+            'qualified_course_names', 'languages', 'language_names', 'availability',
+            'active_student_count', 'payout_pending', 'enrollment_rate_overrides',
         ]
         read_only_fields = ['trainer_id', 'status']
 
+    def validate_availability(self, value):
+        for day, windows in value.items():
+            if day not in _VALID_DAYS:
+                raise serializers.ValidationError(f'Invalid day "{day}". Use {", ".join(sorted(_VALID_DAYS))}.')
+            if not isinstance(windows, list):
+                raise serializers.ValidationError(f'{day}: expected a list of [start, end] time ranges.')
+            for window in windows:
+                if not (isinstance(window, list) and len(window) == 2):
+                    raise serializers.ValidationError(f'{day}: each window must be a [start, end] pair.')
+                start, end = window
+                try:
+                    start_time = datetime.strptime(start, '%H:%M').time()
+                    end_time = datetime.strptime(end, '%H:%M').time()
+                except (ValueError, TypeError):
+                    raise serializers.ValidationError(f'{day}: times must be in HH:MM format.')
+                if start_time >= end_time:
+                    raise serializers.ValidationError(f'{day}: start time must be before end time.')
+        return value
+
     def get_qualified_course_names(self, obj):
         return [c.name for c in obj.qualified_courses.all()]
+
+    def get_language_names(self, obj):
+        return [lang.name for lang in obj.languages.all()]
 
     def get_active_student_count(self, obj):
         if isinstance(getattr(obj, 'active_student_count', None), int):
@@ -105,6 +135,7 @@ class TrainerSerializer(serializers.ModelSerializer):
         # Trainer.objects.create() can't take a many-to-many field as a kwarg — has to
         # be .set() after the row exists, same as DRF's own default create() would do.
         qualified_courses = validated_data.pop('qualified_courses', [])
+        languages = validated_data.pop('languages', [])
 
         if not username or not password:
             raise serializers.ValidationError(
@@ -120,6 +151,7 @@ class TrainerSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(username=username, password=password)
         trainer = Trainer.objects.create(user=user, **validated_data)
         trainer.qualified_courses.set(qualified_courses)
+        trainer.languages.set(languages)
 
         TrainerCourseRate.objects.bulk_create([
             TrainerCourseRate(trainer=trainer, course=r['course'], rate_per_class=r['rate_per_class'])

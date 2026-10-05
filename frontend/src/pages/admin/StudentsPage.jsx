@@ -21,6 +21,8 @@ export default function StudentsPage() {
   const api = useApi()
   const pickerSearch = usePickerSearch()
   const [clients, setClients] = useState([])
+  const [languages, setLanguages] = useState([])
+  const [studentLanguages, setStudentLanguages] = useState([])
   const [enrollments, setEnrollments] = useState([])
   const [batches, setBatches] = useState([])
   const [batchEnrollments, setBatchEnrollments] = useState([])
@@ -62,6 +64,7 @@ export default function StudentsPage() {
     // "Add student" form's native <select> of active clients, which isn't a
     // SearchableSelect and so isn't converted to search-as-you-type here.
     api('/api/clients/').then(setClients).catch(() => {})
+    api('/api/languages/').then(setLanguages).catch(() => {})
     api('/api/enrollments/').then(setEnrollments).catch(() => {})
     // The batch catalog itself stays small (a handful to a few dozen), unlike batch
     // *enrollments* below — safe to fetch unbounded, same as courses/trainers elsewhere.
@@ -160,10 +163,12 @@ export default function StudentsPage() {
           parent_phone_number: form.parent_phone_number,
           source_type: form.source_type,
           client: form.source_type === 'B2B' ? form.client || null : null,
+          languages: studentLanguages,
         },
       })
 
       setForm(EMPTY_FORM)
+      setStudentLanguages([])
       setShowForm(false)
       await reload()
     } catch (err) {
@@ -171,6 +176,10 @@ export default function StudentsPage() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function toggleStudentLanguage(languageId) {
+    setStudentLanguages((ls) => (ls.includes(languageId) ? ls.filter((l) => l !== languageId) : [...ls, languageId]))
   }
 
   const [archiveTarget, setArchiveTarget] = useState(null)
@@ -194,7 +203,7 @@ export default function StudentsPage() {
 
       <Alert className="mb-4">{error}</Alert>
 
-      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError('') }} title="Add student" maxWidthClass="max-w-2xl">
+      <Modal open={showForm} onClose={() => { setShowForm(false); setFormError(''); setStudentLanguages([]) }} title="Add student" maxWidthClass="max-w-2xl">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input required maxLength={255} placeholder="Student name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input sm:col-span-2" />
 
@@ -219,6 +228,30 @@ export default function StudentsPage() {
             </select>
           )}
 
+          <div className="sm:col-span-2">
+            <p className="text-sm font-medium text-gray-700 mb-1">Languages this student prefers (optional)</p>
+            <p className="text-xs text-text-secondary mb-2">
+              Leave none selected to allow any trainer regardless of language — restricting this list also
+              restricts which trainers show up when assigning a trainer to this student.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {languages.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => toggleStudentLanguage(l.id)}
+                  className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                    studentLanguages.includes(l.id)
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <p className="sm:col-span-2 text-xs text-text-tertiary -mb-1">Optional — parent details</p>
           <input maxLength={255} placeholder="Parent name" value={form.parent_name} onChange={(e) => setForm({ ...form, parent_name: e.target.value })} className="input" />
           <input maxLength={20} placeholder="Parent phone" value={form.parent_phone_number} onChange={(e) => setForm({ ...form, parent_phone_number: e.target.value })} className="input" />
@@ -229,7 +262,7 @@ export default function StudentsPage() {
           </p>
           <Alert className="sm:col-span-2">{formError}</Alert>
           <div className="sm:col-span-2 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError('') }}>
+            <Button type="button" variant="ghost" onClick={() => { setShowForm(false); setFormError(''); setStudentLanguages([]) }}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>

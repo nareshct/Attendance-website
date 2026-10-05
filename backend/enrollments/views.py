@@ -20,14 +20,17 @@ from config.permissions import IsAdmin, IsAdminOrTrainer, IsClient, IsTrainer
 from trainers.models import Trainer
 
 from .certificate_pdf import render_certificate_pdf
-from .models import Enrollment, PaymentInstallment, SubstituteAssignment
+from .models import DAYS_OF_WEEK, Enrollment, PaymentInstallment, SubstituteAssignment
 from .report_pdf import render_student_report_pdf
 from .serializers import EnrollmentSerializer, PaymentInstallmentSerializer, SubstituteAssignmentSerializer
 from .services import (
+    availability_message,
+    find_availability_conflict,
     find_schedule_conflict,
-    format_schedule,
     pause_enrollment,
     resume_enrollment,
+    schedule_conflict_message,
+    trainer_assignment_blocker,
     trainer_covers_enrollment,
     trainer_payment_gate,
 )
@@ -85,16 +88,9 @@ class EnrollmentViewSet(ModelViewSet):
             return Response(
                 {'detail': 'Student is already assigned to this trainer.'}, status=status.HTTP_400_BAD_REQUEST
             )
-        if not trainer.has_rate_for(enrollment.course):
-            return Response(
-                {'detail': f'{trainer.name} has no rate set for {enrollment.course.name} — set a default rate or add a course override first.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if trainer.qualified_courses.exists() and not trainer.qualified_courses.filter(pk=enrollment.course_id).exists():
-            return Response(
-                {'detail': f'{trainer.name} is not listed as qualified to teach {enrollment.course.name}.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        blocker = trainer_assignment_blocker(trainer, student=enrollment.student, course=enrollment.course)
+        if blocker:
+            return Response({'detail': blocker}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             # Locks this trainer's row for the duration of the check+write below, so two
@@ -104,12 +100,22 @@ class EnrollmentViewSet(ModelViewSet):
             # first's transaction finishes, then sees the freshly created conflict.
             Trainer.objects.select_for_update().get(pk=trainer.id)
 
+            availability_conflict = find_availability_conflict(
+                trainer, enrollment.class_days, enrollment.class_time, enrollment.day_time_overrides,
+            )
+            if availability_conflict:
+                return Response(
+                    {'detail': availability_message(trainer, availability_conflict, 'Choose a different trainer.')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             conflict = find_schedule_conflict(
-                trainer, enrollment.class_time, enrollment.class_days, exclude_enrollment_id=enrollment.id,
+                trainer, enrollment.class_days, enrollment.class_time,
+                day_time_overrides=enrollment.day_time_overrides, exclude_enrollment_id=enrollment.id,
             )
             if conflict is not None:
                 return Response(
-                    {'detail': f'{trainer.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} — {conflict.student.name} ({conflict.course.name}). Choose a different trainer.'},
+                    {'detail': schedule_conflict_message(trainer, conflict, 'Choose a different trainer.')},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -227,16 +233,9 @@ class EnrollmentViewSet(ModelViewSet):
             return Response(
                 {'detail': 'This trainer already teaches this enrollment.'}, status=status.HTTP_400_BAD_REQUEST
             )
-        if not substitute.has_rate_for(enrollment.course):
-            return Response(
-                {'detail': f'{substitute.name} has no rate set for {enrollment.course.name} — set a default rate or add a course override first.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if substitute.qualified_courses.exists() and not substitute.qualified_courses.filter(pk=enrollment.course_id).exists():
-            return Response(
-                {'detail': f'{substitute.name} is not listed as qualified to teach {enrollment.course.name}.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        blocker = trainer_assignment_blocker(substitute, student=enrollment.student, course=enrollment.course)
+        if blocker:
+            return Response({'detail': blocker}, status=status.HTTP_400_BAD_REQUEST)
 
         start_date = request.data.get('start_date')
         end_date = request.data.get('end_date')
@@ -249,13 +248,23 @@ class EnrollmentViewSet(ModelViewSet):
             # See the matching lock in transfer() above — same race, same fix.
             Trainer.objects.select_for_update().get(pk=substitute.id)
 
+            availability_conflict = find_availability_conflict(
+                substitute, enrollment.class_days, enrollment.class_time, enrollment.day_time_overrides,
+            )
+            if availability_conflict:
+                return Response(
+                    {'detail': availability_message(substitute, availability_conflict, 'Choose a different trainer or time.')},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             conflict = find_schedule_conflict(
-                substitute, enrollment.class_time, enrollment.class_days,
+                substitute, enrollment.class_days, enrollment.class_time,
+                day_time_overrides=enrollment.day_time_overrides,
                 exclude_enrollment_id=enrollment.id, date_range=(start_date, end_date),
             )
             if conflict is not None:
                 return Response(
-                    {'detail': f'{substitute.name} already has a class {format_schedule(conflict.class_time, conflict.class_days)} — {conflict.student.name} ({conflict.course.name}). Choose a different trainer or time.'},
+                    {'detail': schedule_conflict_message(substitute, conflict, 'Choose a different trainer or time.')},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -545,9 +554,73 @@ class MyStudentsView(ListAPIView):
             if gate == 'blocked':
                 row['class_time'] = None
                 row['class_days'] = ''
+                row['day_time_overrides'] = {}
             if enrollment.id in substitute_map:
                 assignment = substitute_map[enrollment.id]
                 row['covering_for'] = assignment.enrollment.trainer.name
                 row['covering_until'] = assignment.end_date
             data.append(row)
         return Response(data)
+
+
+class AdminScheduleView(APIView):
+    """Admin-facing: every ongoing enrollment's class slots, plus every upcoming
+    scheduled demo class, across *every* trainer in one flat list — unlike
+    WeeklyScheduleGrid on the trainer detail page, which only ever shows one
+    trainer's own schedule. Powers the admin Schedule page's cross-trainer view.
+
+    Returns a dedicated, already-flattened shape (one row per enrollment x class day,
+    using effective_time_for_day() for any day_time_overrides) rather than the raw
+    enrollment list the frontend would otherwise have to fetch-all-and-expand itself —
+    keeps the payload small and leaves out rate/billing fields this view has no use for.
+    """
+
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        from demo_classes.models import DemoClass
+
+        rows = []
+        enrollments = (
+            Enrollment.objects.filter(status='ongoing').exclude(class_days='')
+            .select_related('student', 'course', 'trainer')
+        )
+        for enrollment in enrollments:
+            for day in enrollment.class_days.split(','):
+                effective_time = enrollment.effective_time_for_day(day)
+                if not effective_time:
+                    continue
+                rows.append({
+                    'trainer_id': enrollment.trainer_id,
+                    'trainer_name': enrollment.trainer.name,
+                    'student_name': enrollment.student.name,
+                    'course_name': enrollment.course.name,
+                    'day': day,
+                    'time': effective_time.strftime('%H:%M:%S'),
+                    'is_demo': False,
+                })
+
+        today = timezone.localdate()
+        # Same "still undecided, not yet passed" filter as WeeklyScheduleGrid's own
+        # buildScheduleGrid() on the trainer detail page.
+        demo_classes = (
+            DemoClass.objects.filter(status='scheduled', date__gte=today)
+            .select_related('student', 'course', 'trainer')
+        )
+        for demo in demo_classes:
+            if not demo.time:
+                continue
+            rows.append({
+                'trainer_id': demo.trainer_id,
+                'trainer_name': demo.trainer.name,
+                'student_name': demo.student.name,
+                'course_name': demo.course.name,
+                # DAYS_OF_WEEK is MON..SUN, the same order as date.weekday() (Monday=0),
+                # so indexing it directly gives the right code — no separate lookup table.
+                'day': DAYS_OF_WEEK[demo.date.weekday()],
+                'time': demo.time.strftime('%H:%M:%S'),
+                'is_demo': True,
+                'date': demo.date.isoformat(),
+            })
+
+        return Response(rows)

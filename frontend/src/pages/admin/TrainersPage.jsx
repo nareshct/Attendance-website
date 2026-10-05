@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
+import { AvailabilityEditor } from '../../components/AvailabilityEditor'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
@@ -21,6 +22,9 @@ export default function TrainersPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [rates, setRates] = useState([])
   const [qualifiedCourses, setQualifiedCourses] = useState([])
+  const [languages, setLanguages] = useState([])
+  const [trainerLanguages, setTrainerLanguages] = useState([])
+  const [availability, setAvailability] = useState({})
   const [error, setError] = useState('')
   // Separate from `error` (page banner: list-load failures) so the onboarding form's
   // own error doesn't also render behind the modal in that banner.
@@ -50,6 +54,7 @@ export default function TrainersPage() {
 
   useEffect(() => {
     api('/api/courses/').then(setCourses).catch(() => {})
+    api('/api/languages/').then(setLanguages).catch(() => {})
   }, [api])
 
   // Search is already applied server-side (see trainersPath above) — this only layers
@@ -68,6 +73,10 @@ export default function TrainersPage() {
     setQualifiedCourses((cs) => (cs.includes(courseId) ? cs.filter((c) => c !== courseId) : [...cs, courseId]))
   }
 
+  function toggleTrainerLanguage(languageId) {
+    setTrainerLanguages((ls) => (ls.includes(languageId) ? ls.filter((l) => l !== languageId) : [...ls, languageId]))
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
@@ -76,10 +85,15 @@ export default function TrainersPage() {
       const validRates = rates
         .filter((r) => r.course && r.rate_per_class)
         .map((r) => ({ course: Number(r.course), rate_per_class: r.rate_per_class }))
-      await api('/api/trainers/', { method: 'POST', body: { ...form, rates: validRates, qualified_courses: qualifiedCourses } })
+      await api('/api/trainers/', {
+        method: 'POST',
+        body: { ...form, rates: validRates, qualified_courses: qualifiedCourses, languages: trainerLanguages, availability },
+      })
       setForm(EMPTY_FORM)
       setRates([])
       setQualifiedCourses([])
+      setTrainerLanguages([])
+      setAvailability({})
       setShowForm(false)
       await loadTrainers()
     } catch (err) {
@@ -112,7 +126,7 @@ export default function TrainersPage() {
 
       <Modal
         open={showForm}
-        onClose={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]) }}
+        onClose={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]); setTrainerLanguages([]); setAvailability({}) }}
         title="Onboard trainer"
         maxWidthClass="max-w-2xl"
       >
@@ -166,6 +180,39 @@ export default function TrainersPage() {
           </div>
 
           <div>
+            <p className="text-sm font-medium text-gray-700 mb-1">Languages this trainer can teach in (optional)</p>
+            <p className="text-xs text-text-secondary mb-2">
+              Leave none selected to allow every language (default) — restricting this list also restricts which
+              trainers show up for a student with a language preference set.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {languages.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => toggleTrainerLanguage(l.id)}
+                  className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                    trainerLanguages.includes(l.id)
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm font-medium text-gray-700 mb-1">Availability (optional)</p>
+            <p className="text-xs text-text-secondary mb-2">
+              Leave every day unchecked to allow scheduling anytime (default) — checking a day restricts this
+              trainer to only checked days, within the time range given for each.
+            </p>
+            <AvailabilityEditor value={availability} onChange={setAvailability} />
+          </div>
+
+          <div>
             <p className="text-sm font-medium text-gray-700 mb-1">Course-specific overrides (optional)</p>
             <p className="text-xs text-text-secondary mb-2">Only add a line here if a course should pay a different rate than the default.</p>
             <div className="space-y-2">
@@ -206,7 +253,7 @@ export default function TrainersPage() {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]) }}
+              onClick={() => { setShowForm(false); setFormError(''); setQualifiedCourses([]); setTrainerLanguages([]); setAvailability({}) }}
             >
               Cancel
             </Button>
@@ -250,6 +297,7 @@ export default function TrainersPage() {
               <th className="table-head-cell">Phone</th>
               <th className="table-head-cell">Place</th>
               <th className="table-head-cell">Courses</th>
+              <th className="table-head-cell">Languages</th>
               <th className="table-head-cell">Active students</th>
               <th className="table-head-cell">Payout pending</th>
               <th className="table-head-cell">Actions</th>
@@ -266,6 +314,9 @@ export default function TrainersPage() {
                 <td className="table-cell">{t.place}</td>
                 <td className="table-cell text-text-secondary">
                   {t.qualified_course_names.length > 0 ? t.qualified_course_names.join(', ') : 'All courses'}
+                </td>
+                <td className="table-cell text-text-secondary">
+                  {t.language_names.length > 0 ? t.language_names.join(', ') : 'All languages'}
                 </td>
                 <td className="table-cell">{t.active_student_count}</td>
                 <td className="table-cell tabular-nums text-warning font-medium">₹{t.payout_pending}</td>

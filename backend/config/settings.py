@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     'trainers',
     'clients',
     'courses',
+    'languages',
     'enrollments',
     'demo_classes',
     'attendance',

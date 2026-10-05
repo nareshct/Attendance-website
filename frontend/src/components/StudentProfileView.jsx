@@ -5,7 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useApi } from '../hooks/useApi'
 import { usePickerSearch } from '../hooks/usePickerSearch'
 import { formatDate, formatWeekday } from '../utils/date'
-import { formatDays, formatTime } from '../utils/schedule'
+import { formatScheduleBreakdown } from '../utils/schedule'
 import { Alert } from './Alert'
 import { Badge } from './Badge'
 import { Button } from './Button'
@@ -31,6 +31,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
   const [transferError, setTransferError] = useState('')
 
   const [clients, setClients] = useState([])
+  const [languages, setLanguages] = useState([])
   const [editingProfile, setEditingProfile] = useState(false)
   const [profileForm, setProfileForm] = useState(null)
   const [profileError, setProfileError] = useState('')
@@ -66,6 +67,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
   useEffect(() => {
     if (allowEdit) {
       api('/api/clients/').then(setClients).catch(() => {})
+      api('/api/languages/').then(setLanguages).catch(() => {})
     }
   }, [api, allowEdit])
 
@@ -78,9 +80,19 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
       parent_name: profile.parent_name,
       parent_phone_number: profile.parent_phone_number,
       place: profile.place,
+      languages: profile.languages || [],
     })
     setProfileError('')
     setEditingProfile(true)
+  }
+
+  function toggleProfileLanguage(languageId) {
+    setProfileForm((f) => ({
+      ...f,
+      languages: f.languages.includes(languageId)
+        ? f.languages.filter((l) => l !== languageId)
+        : [...f.languages, languageId],
+    }))
   }
 
   function closeEditProfile() {
@@ -104,6 +116,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
           parent_name: profileForm.parent_name,
           parent_phone_number: profileForm.parent_phone_number,
           place: profileForm.place,
+          languages: profileForm.languages,
         },
       })
       closeEditProfile()
@@ -383,6 +396,12 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
             <div><dt className="text-text-secondary">Parent phone</dt><dd>{profile.parent_phone_number}</dd></div>
           )}
           <div><dt className="text-text-secondary">Place</dt><dd>{profile.place}</dd></div>
+          {profile.language_names !== undefined && (
+            <div>
+              <dt className="text-text-secondary">Languages</dt>
+              <dd>{profile.language_names.length > 0 ? profile.language_names.join(', ') : 'Any'}</dd>
+            </div>
+          )}
         </dl>
       </Card>
 
@@ -436,6 +455,26 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 <input maxLength={255} value={profileForm?.place ?? ''} onChange={(e) => setProfileForm({ ...profileForm, place: e.target.value })} className="input" />
               </div>
             </div>
+            <div>
+              <label className="block text-xs text-text-secondary mb-1">Languages this student prefers</label>
+              <p className="text-xs text-text-tertiary mb-2">Leave none selected to allow any trainer regardless of language.</p>
+              <div className="flex flex-wrap gap-2">
+                {languages.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => toggleProfileLanguage(l.id)}
+                    className={`text-xs rounded-lg px-3 py-1.5 border transition-colors duration-150 ease-out ${
+                      profileForm?.languages.includes(l.id)
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-white border-gray-300 text-navy hover:bg-surface-sunken'
+                    }`}
+                  >
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            </div>
             <Alert>{profileError}</Alert>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={closeEditProfile}>
@@ -462,7 +501,9 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 placeholder="Search trainer…"
                 value={transferTrainer}
                 onChange={setTransferTrainer}
-                loadOptions={(q) => pickerSearch.trainers(q).then((ts) => ts.filter((t) => t.id !== transferTarget.trainer))}
+                loadOptions={(q) =>
+                  pickerSearch.trainers(q, { student: studentId }).then((ts) => ts.filter((t) => t.id !== transferTarget.trainer))
+                }
               />
               <Alert>{transferError}</Alert>
               <div className="flex justify-end gap-3">
@@ -525,7 +566,7 @@ export function StudentProfileView({ studentId, backTo, backLabel, allowTransfer
                 e.trainer_name
               )}{' '}
               · {e.classes_completed}/{e.classes_total} classes · started {formatDate(e.start_date)}
-              {e.class_days ? ` · ${formatDays(e.class_days)}${e.class_time ? ` at ${formatTime(e.class_time)}` : ''}` : ''}
+              {e.class_days ? ` · ${formatScheduleBreakdown(e.class_days, e.class_time, e.day_time_overrides)}` : ''}
             </p>
 
             <div className="flex items-center gap-3">
