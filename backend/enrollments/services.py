@@ -333,6 +333,46 @@ def resume_enrollment(enrollment, resume_date, user):
     return enrollment
 
 
+def edit_resume_date(enrollment, new_resume_date, user):
+    """Correct a mistaken resume_date after the fact — e.g. an admin meant to resume
+    on the 20th but typed the 25th. Finds this enrollment's most recently closed
+    pause (the one resume_enrollment() last closed) and moves its end_date to
+    `new_resume_date`, changing which dates enrollment_blocked_for_date() treats as
+    permanently blocked. Unlike resume_enrollment(), this doesn't re-check trainer
+    availability/schedule conflicts — the enrollment's ongoing assignment isn't
+    changing, only which past dates are blocked for attendance, so there's nothing
+    new to double-book.
+    """
+    pause = enrollment.pauses.filter(end_date__isnull=False).order_by('-start_date').first()
+    if pause is None:
+        raise ValidationError('This enrollment has no resume date to edit.')
+    if new_resume_date < pause.start_date:
+        raise ValidationError(f"Resume date can't be before the pause started ({pause.start_date}).")
+
+    old_resume_date = pause.end_date
+    if new_resume_date > old_resume_date:
+        # Pushing the resume date later widens the blocked window — anything already
+        # marked in the newly-blocked range would be orphaned (a real Attendance row
+        # sitting inside what's now a permanently-blocked window) rather than safely
+        # left alone, so this has to be resolved first instead of silently allowed.
+        newly_blocked_count = enrollment.attendance_records.filter(
+            date__gte=old_resume_date, date__lt=new_resume_date,
+        ).count()
+        if newly_blocked_count:
+            raise ValidationError(
+                f'{newly_blocked_count} class(es) are already marked between {old_resume_date} and '
+                f'{new_resume_date} — resolve those first before pushing the resume date later.'
+            )
+
+    pause.end_date = new_resume_date
+    pause.save(update_fields=['end_date'])
+    log_action(
+        user, 'enrollment_resume_date_edit', f'{enrollment.student.name} — {enrollment.course.name}',
+        f'{old_resume_date} → {new_resume_date}',
+    )
+    return enrollment
+
+
 def enrollment_blocked_for_date(enrollment, attendance_date):
     """Whether `attendance_date` falls inside any of this enrollment's pause
     windows — [start_date, end_date), or [start_date, +inf) while still open

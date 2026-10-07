@@ -1562,6 +1562,63 @@ class ResumeActionTests(APITestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class EditResumeDateActionTests(APITestCase):
+    """Correcting a mistaken resume date after the fact — see edit_resume_date() in
+    services.py. Pause started 2026-09-05, resumed (closed) on 2026-09-20."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_user(username='admin_edit_resume', password='x', is_staff=True)
+        self.trainer = _make_trainer(username='trainer_edit_resume')
+        self.enrollment = _make_enrollment(self.trainer)
+        pause_enrollment(self.enrollment, datetime.date(2026, 9, 5), '', self.admin)
+        self.enrollment.refresh_from_db()
+        resume_enrollment(self.enrollment, datetime.date(2026, 9, 20), self.admin)
+        self.enrollment.refresh_from_db()
+        self.factory = APIRequestFactory()
+
+    def _edit(self, **body):
+        request = self.factory.post(f'/api/enrollments/{self.enrollment.id}/edit-resume-date/', body, format='json')
+        force_authenticate(request, user=self.admin)
+        return EnrollmentViewSet.as_view({'post': 'edit_resume_date'})(request, pk=self.enrollment.id)
+
+    def test_corrects_the_resume_date(self):
+        response = self._edit(resume_date='2026-09-18')
+        self.assertEqual(response.status_code, 200, response.data)
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.end_date, datetime.date(2026, 9, 18))
+
+    def test_rejected_before_the_pause_started(self):
+        response = self._edit(resume_date='2026-09-01')
+        self.assertEqual(response.status_code, 400)
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.end_date, datetime.date(2026, 9, 20))
+
+    def test_pushing_the_date_later_is_rejected_if_classes_already_marked_in_between(self):
+        Attendance.objects.create(
+            enrollment=self.enrollment, date=datetime.date(2026, 9, 21), status='present', marked_by=self.trainer,
+        )
+        response = self._edit(resume_date='2026-09-25')
+        self.assertEqual(response.status_code, 400)
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.end_date, datetime.date(2026, 9, 20))
+
+    def test_pushing_the_date_later_is_allowed_when_nothing_marked_in_between(self):
+        response = self._edit(resume_date='2026-09-25')
+        self.assertEqual(response.status_code, 200, response.data)
+        pause = self.enrollment.pauses.get()
+        self.assertEqual(pause.end_date, datetime.date(2026, 9, 25))
+
+    def test_no_closed_pause_to_edit(self):
+        other_trainer = _make_trainer(username='trainer_edit_resume_none')
+        other_enrollment = _make_enrollment(other_trainer)
+        request = self.factory.post(
+            f'/api/enrollments/{other_enrollment.id}/edit-resume-date/', {'resume_date': '2026-09-20'}, format='json'
+        )
+        force_authenticate(request, user=self.admin)
+        response = EnrollmentViewSet.as_view({'post': 'edit_resume_date'})(request, pk=other_enrollment.id)
+        self.assertEqual(response.status_code, 400)
+
+
 class WithdrawFromPausedTests(APITestCase):
     """Withdrawing directly from 'paused' is allowed — a paused student
     quitting shouldn't require resuming first. See EnrollmentViewSet.withdraw."""

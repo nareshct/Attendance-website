@@ -93,6 +93,11 @@ class EnrollmentSerializer(serializers.ModelSerializer):
     )
 
     current_pause_start = serializers.SerializerMethodField()
+    # The end_date of this enrollment's most recently closed pause — i.e. the date it
+    # was last resumed, or None if it's never been paused/resumed. Lets the frontend
+    # know whether there's a resume date to correct (see EnrollmentViewSet.
+    # edit_resume_date) and what to prefill that form with.
+    last_resume_date = serializers.SerializerMethodField()
     # Traceability back to the demo class that led to this enrollment, if any — see
     # demo_classes.models.DemoClass.enrollment (a plain FK, not OneToOne, so this
     # takes the first match; in practice DemoClassViewSet.enroll() only ever creates
@@ -108,7 +113,7 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'student', 'student_name', 'student_source_type', 'course', 'course_name', 'trainer', 'trainer_name',
             'batch_number', 'classes_completed', 'classes_total', 'start_date', 'status',
-            'current_pause_start', 'demo_source_date', 'last_class_date', 'class_time', 'class_days',
+            'current_pause_start', 'last_resume_date', 'demo_source_date', 'last_class_date', 'class_time', 'class_days',
             'day_time_overrides', 'payment_type',
             'discount_percent', 'trainer_rate_per_class', 'client_rate_per_class',
         ]
@@ -126,6 +131,10 @@ class EnrollmentSerializer(serializers.ModelSerializer):
             return None
         open_pause = obj.pauses.filter(end_date__isnull=True).order_by('-start_date').first()
         return open_pause.start_date if open_pause else None
+
+    def get_last_resume_date(self, obj):
+        closed_pause = obj.pauses.filter(end_date__isnull=False).order_by('-start_date').first()
+        return closed_pause.end_date if closed_pause else None
 
     def get_demo_source_date(self, obj):
         # list(...) (not .first()) so this reads from prefetch_related('demo_class_source')

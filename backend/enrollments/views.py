@@ -25,6 +25,7 @@ from .report_pdf import render_student_report_pdf
 from .serializers import EnrollmentSerializer, PaymentInstallmentSerializer, SubstituteAssignmentSerializer
 from .services import (
     availability_message,
+    edit_resume_date as edit_resume_date_service,
     find_availability_conflict,
     find_schedule_conflict,
     pause_enrollment,
@@ -212,6 +213,19 @@ class EnrollmentViewSet(ModelViewSet):
             # resume_enrollment()'s conflict check before either commits.
             Trainer.objects.select_for_update().get(pk=enrollment.trainer_id)
             resume_enrollment(enrollment, resume_date, request.user)
+        return Response(self.get_serializer(enrollment).data)
+
+    @action(detail=True, methods=['post'], url_path='edit-resume-date')
+    def edit_resume_date(self, request, pk=None):
+        """Correct a previously-set resume date — see edit_resume_date() in services.py."""
+        raw_resume_date = request.data.get('resume_date')
+        new_resume_date = parse_date(raw_resume_date) if raw_resume_date else None
+        if new_resume_date is None:
+            return Response({'detail': 'A valid resume_date is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            enrollment = Enrollment.objects.select_related('student', 'course').select_for_update().get(pk=pk)
+            edit_resume_date_service(enrollment, new_resume_date, request.user)
         return Response(self.get_serializer(enrollment).data)
 
     @action(detail=True, methods=['post'])

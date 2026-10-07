@@ -318,6 +318,7 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
+    closeEditResumeDate()
     setTransferId(enrollmentId)
     setTransferTrainer('')
     setTransferError('')
@@ -358,6 +359,7 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
+    closeEditResumeDate()
     setWithdrawId(enrollmentId)
     setWithdrawRefundAmount('')
     setWithdrawRefundNote('')
@@ -402,6 +404,7 @@ export default function EnrollmentsPage() {
     closeEditSchedule()
     closeWithdraw()
     closeSubstitute()
+    closeEditResumeDate()
     setPauseId(enrollmentId)
     setPauseDate(new Date().toISOString().slice(0, 10))
     setPauseReason('')
@@ -442,6 +445,7 @@ export default function EnrollmentsPage() {
     closeEditSchedule()
     closeWithdraw()
     closeSubstitute()
+    closeEditResumeDate()
     setResumeId(enrollmentId)
     setResumeDate(new Date().toISOString().slice(0, 10))
     setResumeError('')
@@ -470,6 +474,51 @@ export default function EnrollmentsPage() {
     }
   }
 
+  // Corrects a previously-set resume date — e.g. an admin meant the 20th but typed
+  // the 25th, and the days in between are now permanently unmarkable (see
+  // enrollment_blocked_for_date()) unless this gets fixed. Only relevant once an
+  // enrollment has been paused and resumed at least once — see last_resume_date on
+  // EnrollmentSerializer.
+  const [editResumeDateId, setEditResumeDateId] = useState(null)
+  const [editResumeDateValue, setEditResumeDateValue] = useState('')
+  const [editingResumeDate, setEditingResumeDate] = useState(false)
+  const [editResumeDateError, setEditResumeDateError] = useState('')
+
+  function openEditResumeDate(enrollment) {
+    closeTransfer()
+    closeEditSchedule()
+    closeWithdraw()
+    closeSubstitute()
+    closePause()
+    closeResume()
+    setEditResumeDateId(enrollment.id)
+    setEditResumeDateValue(enrollment.last_resume_date || '')
+    setEditResumeDateError('')
+  }
+
+  function closeEditResumeDate() {
+    setEditResumeDateId(null)
+    setEditResumeDateValue('')
+    setEditResumeDateError('')
+  }
+
+  async function handleEditResumeDate(enrollmentId) {
+    setEditingResumeDate(true)
+    setEditResumeDateError('')
+    try {
+      await api(`/api/enrollments/${enrollmentId}/edit-resume-date/`, {
+        method: 'POST',
+        body: { resume_date: editResumeDateValue },
+      })
+      closeEditResumeDate()
+      await loadEnrollments()
+    } catch (err) {
+      setEditResumeDateError(err.message)
+    } finally {
+      setEditingResumeDate(false)
+    }
+  }
+
   const [substituteId, setSubstituteId] = useState(null)
   const [substituteTrainer, setSubstituteTrainer] = useState('')
   const [substituteStart, setSubstituteStart] = useState('')
@@ -484,6 +533,7 @@ export default function EnrollmentsPage() {
     closeWithdraw()
     closePause()
     closeResume()
+    closeEditResumeDate()
     setSubstituteId(enrollmentId)
     setSubstituteTrainer('')
     setSubstituteStart('')
@@ -557,6 +607,7 @@ export default function EnrollmentsPage() {
     closeSubstitute()
     closePause()
     closeResume()
+    closeEditResumeDate()
     setEditId(enrollment.id)
     setEditCourse(String(enrollment.course))
     setEditClassTime((enrollment.class_time || '').slice(0, 5))
@@ -1231,6 +1282,38 @@ export default function EnrollmentsPage() {
         </div>
       </Modal>
 
+      <Modal open={editResumeDateId != null} onClose={closeEditResumeDate} title="Edit resume date">
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-text-secondary mb-1">Resume date</label>
+            <input
+              required
+              type="date"
+              value={editResumeDateValue}
+              onChange={(ev) => setEditResumeDateValue(ev.target.value)}
+              className="input"
+            />
+          </div>
+          <p className="text-xs text-text-tertiary">
+            Corrects a previously-set resume date — e.g. it was accidentally resumed on the wrong day. Moving it
+            later is blocked if any class is already marked in the days that would newly become locked.
+          </p>
+          <Alert>{editResumeDateError}</Alert>
+          <div className="flex justify-end gap-3">
+            <Button type="button" variant="ghost" onClick={closeEditResumeDate}>
+              Cancel
+            </Button>
+            <Button
+              variant="success"
+              disabled={editingResumeDate || !editResumeDateValue}
+              onClick={() => handleEditResumeDate(editResumeDateId)}
+            >
+              {editingResumeDate ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <input
           placeholder="Search by student, course, or trainer…"
@@ -1311,6 +1394,11 @@ export default function EnrollmentsPage() {
                         {e.status === 'paused' && (
                           <button onClick={() => openResume(e.id)} className="font-medium text-primary hover:underline whitespace-nowrap focus-ring">
                             Resume
+                          </button>
+                        )}
+                        {e.last_resume_date && (
+                          <button onClick={() => openEditResumeDate(e)} className="font-medium text-primary hover:underline whitespace-nowrap focus-ring">
+                            Edit resume date
                           </button>
                         )}
                         {(e.status === 'ongoing' || e.status === 'paused') && (
