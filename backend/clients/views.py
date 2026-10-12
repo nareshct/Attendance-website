@@ -72,22 +72,20 @@ class ClientViewSet(ModelViewSet):
     def summary(self, request):
         """Top-line stats for a dashboard header on the Clients list."""
         # Every client, not just active ones — an archived client can still have real
-        # unpaid invoices or unbilled current-cycle revenue, and that money doesn't
-        # stop being owed just because the client was archived. Mirrors
-        # billing.services.compute_admin_alerts(), which deliberately doesn't filter
-        # overdue_invoices by client status either.
-        all_clients = Client.objects.annotate(
-            pending_amount=Coalesce(
+        # unpaid invoices, and that money doesn't stop being owed just because the
+        # client was archived. Mirrors billing.services.compute_admin_alerts(), which
+        # deliberately doesn't filter overdue_invoices by client status either.
+        #
+        # Closed cycles only — the current cycle's accruing revenue has no invoice
+        # yet (invoices are only generated when a cycle closes, see
+        # billing.services.close_cycle), so it isn't actually "pending" payment yet.
+        # See ClientSerializer.get_pending_amount() for the same per-client figure.
+        total_pending = Client.objects.aggregate(
+            total=Coalesce(
                 Sum('invoices__total_amount', filter=Q(invoices__status='pending', invoices__cycle__status='closed')),
                 Decimal('0.00'),
             )
-        )
-        current_cycle, _ = get_or_create_cycle()
-
-        total_pending = Decimal('0.00')
-        for client in all_clients:
-            current = client_current_cycle_totals(client, cycle=current_cycle)
-            total_pending += current['total_revenue'] + (client.pending_amount or Decimal('0.00'))
+        )['total']
 
         # All-time profit/classes across every client, active or archived — archiving
         # a client doesn't erase what was already earned from or taught to them.

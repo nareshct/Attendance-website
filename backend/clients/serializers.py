@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -65,26 +66,24 @@ class ClientSerializer(serializers.ModelSerializer):
         return super().update(instance, validated_data)
 
     def get_pending_amount(self, obj):
-        """Live current cycle billing so far + pending pay-ins from closed cycles.
+        """Pending pay-ins from closed cycles only — the current cycle's accruing
+        revenue has no invoice yet (invoices are only generated when a cycle closes,
+        see billing.services.close_cycle), so it isn't actually "pending" payment.
 
-        Same figure on every endpoint (list, retrieve, create response, ...) — always
-        computed here rather than only patched on in ClientViewSet.list(). `obj.pending_amount`
-        is the closed-cycle sum, annotated on ClientViewSet's queryset; falls back to 0
-        if the instance wasn't queried through it (e.g. right after a create()).
-
-        The child serializer instance is reused across every item in a `many=True`
-        list, so `self.context` is shared across the whole pass — resolve the
-        current cycle once and cache it there instead of once per client.
+        Same figure on every endpoint (list, retrieve, create response, ...). `obj.pending_amount`
+        is this same closed-cycle sum, annotated on ClientViewSet's queryset — reused when
+        present to avoid a second query per client in a list. Falls back to a direct query for an
+        instance that wasn't queried through it (e.g. MyClientProfileView's request.user.client,
+        or right after a create()).
         """
-        from billing.services import client_current_cycle_totals, get_or_create_cycle
+        from billing.models import ClientInvoice
 
-        if 'current_cycle' not in self.context:
-            cycle, _ = get_or_create_cycle()
-            self.context['current_cycle'] = cycle
-
-        closed_pending = getattr(obj, 'pending_amount', None) or Decimal('0.00')
-        current = client_current_cycle_totals(obj, cycle=self.context['current_cycle'])
-        return current['total_revenue'] + closed_pending
+        annotated = getattr(obj, 'pending_amount', None)
+        if annotated is not None:
+            return annotated
+        return ClientInvoice.objects.filter(
+            client=obj, status='pending', cycle__status='closed',
+        ).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
 
     def get_active_student_count(self, obj):
         if isinstance(getattr(obj, 'active_student_count', None), int):
