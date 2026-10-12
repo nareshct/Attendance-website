@@ -135,11 +135,8 @@ export default function TrainerDashboard() {
         const demoDecidedCount = demoEnrolledCount + demoClasses.filter((d) => d.status === 'declined').length
 
         setStats({
-          // The stat tile counts paused as still "active" (matches the admin dashboard
-          // and trainer active_student_count), but `ongoing` above stays ongoing-only —
-          // it drives today's schedule/quiet-student alerts, which a paused student
-          // correctly has neither of.
-          ongoing: ongoing.length + students.filter((s) => s.status === 'paused').length,
+          ongoing: ongoing.length,
+          paused: students.filter((s) => s.status === 'paused').length,
           current,
           lastCycle,
           pendingRequests: attendanceRequests.filter((r) => r.status === 'pending').length,
@@ -150,7 +147,6 @@ export default function TrainerDashboard() {
           ).length,
           classesLeftThisWeek,
           batchesCompleted: students.filter((s) => s.status === 'completed').length,
-          hasDemoClasses: demoClasses.length > 0,
           demoConversionRate: demoDecidedCount > 0 ? Math.round((demoEnrolledCount / demoDecidedCount) * 100) : null,
         })
       } catch (err) {
@@ -182,6 +178,9 @@ export default function TrainerDashboard() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         <StatCard label="Ongoing enrollments" value={stats ? stats.ongoing : '…'} accentClass="text-brand-violet" />
+        {stats && stats.paused > 0 && (
+          <StatCard label="Paused enrollments" value={stats.paused} accentClass="text-brand-amber" />
+        )}
         <Card>
           <div className="text-sm text-gray-500">Current payout</div>
           <div className="flex items-baseline gap-2 mt-1 flex-wrap">
@@ -199,18 +198,12 @@ export default function TrainerDashboard() {
           value={stats ? stats.classesLeftThisWeek : '…'}
           accentClass="text-brand-violet"
         />
-        {stats && stats.hasDemoClasses && (
-          <StatCard
-            label="Demo → enrollment rate"
-            value={stats.demoConversionRate != null ? `${stats.demoConversionRate}%` : '—'}
-            accentClass="text-brand-violet"
-          />
+        {stats && stats.demoConversionRate != null && (
+          <StatCard label="Demo → enrollment rate" value={`${stats.demoConversionRate}%`} accentClass="text-brand-violet" />
         )}
-        <StatCard
-          label="Late requests approved"
-          value={stats ? stats.approvedRequests : '…'}
-          accentClass="text-brand-blue"
-        />
+        {stats && stats.approvedRequests > 0 && (
+          <StatCard label="Late requests approved" value={stats.approvedRequests} accentClass="text-brand-blue" />
+        )}
         <StatCard
           label="Batches completed"
           value={stats ? stats.batchesCompleted : '…'}
