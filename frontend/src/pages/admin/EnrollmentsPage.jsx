@@ -632,6 +632,16 @@ export default function EnrollmentsPage() {
     const [trainer, client] = await Promise.all([trainerPromise, clientPromise])
     setEditTrainer(trainer)
     setEditClient(client)
+    // No stored override (e.g. a freshly-transferred enrollment — see
+    // EnrollmentViewSet.transfer(), which clears it so the new trainer's own rate
+    // applies) — show that live rate instead of leaving the field blank, same as the
+    // New Enrollment form already does when a trainer/course is picked there.
+    if (enrollment.trainer_rate_per_class == null && trainer) {
+      setEditTrainerRate(String(rateForCourse(trainer, enrollment.course) ?? ''))
+    }
+    if (enrollment.client_rate_per_class == null && client) {
+      setEditClientRate(String(rateForCourse(client, enrollment.course) ?? ''))
+    }
   }
 
   function closeEditSchedule() {

@@ -121,11 +121,25 @@ class EnrollmentViewSet(ModelViewSet):
                 )
 
             previous_trainer_name = enrollment.trainer.name
+            # trainer_rate_per_class is snapshotted from whichever trainer was assigned
+            # at enrollment-creation time (see EnrollmentSerializer.create()) and from
+            # then on always wins over the live trainer rate for every attendance row on
+            # this enrollment (see the field's docstring) — so left alone here, it would
+            # keep paying `trainer` at the *previous* trainer's old rate/override forever.
+            # Clearing it back to None on transfer restores the normal per-row resolution
+            # (historical_rate() / trainer.rate_for(), the same path a brand-new
+            # enrollment with no override takes) so `trainer` is paid their own rate going
+            # forward. An admin who wants a deliberate enrollment-specific rate for the new
+            # trainer can still set one afterwards via the enrollment edit form.
+            previous_rate = enrollment.trainer_rate_per_class
             enrollment.trainer = trainer
-            enrollment.save(update_fields=['trainer'])
+            enrollment.trainer_rate_per_class = None
+            enrollment.save(update_fields=['trainer', 'trainer_rate_per_class'])
+            rate_note = f'; rate override ₹{previous_rate} cleared' if previous_rate is not None else ''
             log_action(
                 request.user, 'enrollment_transfer',
-                f'{enrollment.student.name} — {enrollment.course.name}', f'{previous_trainer_name} → {trainer.name}',
+                f'{enrollment.student.name} — {enrollment.course.name}',
+                f'{previous_trainer_name} → {trainer.name}{rate_note}',
             )
         return Response(self.get_serializer(enrollment).data)
 
