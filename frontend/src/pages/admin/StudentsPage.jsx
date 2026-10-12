@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ArchiveStudentModal } from '../../components/ArchiveStudentModal'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
@@ -340,6 +341,7 @@ export default function StudentsPage() {
               <th className="table-head-cell">Client</th>
               <th className="table-head-cell">Course/Batch</th>
               <th className="table-head-cell">Progress</th>
+              <th className="table-head-cell">Status</th>
               <th className="table-head-cell">Actions</th>
             </tr>
           </thead>
@@ -365,6 +367,15 @@ export default function StudentsPage() {
                     `${studentPrimaryEnrollment[s.id].classes_completed}/${studentPrimaryEnrollment[s.id].classes_total}`
                   ) : studentPrimaryBatchEnrollment[s.id] ? (
                     <span className="text-text-tertiary text-xs">not tracked per student</span>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className="table-cell">
+                  {studentPrimaryEnrollment[s.id] ? (
+                    <Badge status={studentPrimaryEnrollment[s.id].status} />
+                  ) : studentPrimaryBatchEnrollment[s.id] ? (
+                    <Badge status={studentPrimaryBatchEnrollment[s.id].status} />
                   ) : (
                     '—'
                   )}
