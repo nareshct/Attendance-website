@@ -75,6 +75,15 @@ class TrainerViewSet(ModelViewSet):
             has_this_course = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__id=course_param)
             has_no_qualified_courses = Trainer.objects.filter(pk=OuterRef('pk'), qualified_courses__isnull=True)
             qs = qs.filter(Q(pk__in=Subquery(has_this_course.values('pk'))) | Q(pk__in=Subquery(has_no_qualified_courses.values('pk'))))
+        # Same Exists()/Subquery fan-out-avoidance pattern as the course filter above —
+        # TrainersPage.jsx's Language filter. A trainer with no languages set is
+        # unrestricted (matches every language — see the model field comment), hence the
+        # OR on has_no_languages, same as the qualified_courses case.
+        language_param = self.request.query_params.get('language')
+        if language_param:
+            has_this_language = Trainer.objects.filter(pk=OuterRef('pk'), languages__id=language_param)
+            has_no_languages_filter = Trainer.objects.filter(pk=OuterRef('pk'), languages__isnull=True)
+            qs = qs.filter(Q(pk__in=Subquery(has_this_language.values('pk'))) | Q(pk__in=Subquery(has_no_languages_filter.values('pk'))))
         # Restricts to trainers who share a language with this student (see
         # Trainer.shares_language_with()) — same Exists()/Subquery fan-out-avoidance
         # pattern as the course filter above. A student with no languages set imposes no

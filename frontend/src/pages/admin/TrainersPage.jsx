@@ -11,12 +11,49 @@ import { usePaginatedList } from '../../hooks/usePaginatedList'
 
 const EMPTY_FORM = { name: '', phone_number: '', place: '', username: '', password: '', default_rate_per_class: '' }
 
+const SORT_FIELDS = [
+  { key: 'name', label: 'Name', options: [{ value: 'name_asc', label: 'A–Z' }, { value: 'name_desc', label: 'Z–A' }] },
+  {
+    key: 'active_students',
+    label: 'Active students',
+    options: [{ value: 'active_students_asc', label: 'Low to High' }, { value: 'active_students_desc', label: 'High to Low' }],
+  },
+  {
+    key: 'payout_pending',
+    label: 'Payout pending',
+    options: [{ value: 'payout_pending_asc', label: 'Low to High' }, { value: 'payout_pending_desc', label: 'High to Low' }],
+  },
+]
+const SORT_OPTIONS = SORT_FIELDS.flatMap((f) => f.options.map((o) => ({ value: o.value, label: `${f.label} (${o.label})` })))
+
+function compareTrainers(a, b, sortBy) {
+  switch (sortBy) {
+    case 'name_desc':
+      return b.name.localeCompare(a.name)
+    case 'active_students_asc':
+      return a.active_student_count - b.active_student_count || a.name.localeCompare(b.name)
+    case 'active_students_desc':
+      return b.active_student_count - a.active_student_count || a.name.localeCompare(b.name)
+    case 'payout_pending_asc':
+      return Number(a.payout_pending) - Number(b.payout_pending) || a.name.localeCompare(b.name)
+    case 'payout_pending_desc':
+      return Number(b.payout_pending) - Number(a.payout_pending) || a.name.localeCompare(b.name)
+    default:
+      return a.name.localeCompare(b.name)
+  }
+}
+
 export default function TrainersPage() {
   const api = useApi()
   const [courses, setCourses] = useState([])
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [courseFilter, setCourseFilter] = useState('')
+  const [languageFilter, setLanguageFilter] = useState('')
+  const [placeFilter, setPlaceFilter] = useState('')
+  const [sortBy, setSortBy] = useState('name_asc')
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false)
+  const [sortFilterTab, setSortFilterTab] = useState('sort')
   const [statusTab, setStatusTab] = useState('active')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -42,6 +79,7 @@ export default function TrainersPage() {
   const trainersParams = []
   if (debouncedSearch) trainersParams.push(`search=${encodeURIComponent(debouncedSearch)}`)
   if (courseFilter) trainersParams.push(`course=${courseFilter}`)
+  if (languageFilter) trainersParams.push(`language=${languageFilter}`)
   const trainersPath = `/api/trainers/${trainersParams.length ? `?${trainersParams.join('&')}` : ''}`
   const {
     items: trainers, count: trainersCount, hasMore, loading, loadingMore,
@@ -57,9 +95,48 @@ export default function TrainersPage() {
     api('/api/languages/').then(setLanguages).catch(() => {})
   }, [api])
 
-  // Search is already applied server-side (see trainersPath above) — this only layers
-  // the status tab on top of the already-loaded results.
-  const filtered = trainers.filter((t) => t.status === statusTab)
+  // Place has no backend filter param (unlike course/language, both real relations with
+  // an "unrestricted if empty" meaning worth enforcing server-side) — it's plain free
+  // text, so this only narrows whatever page happens to be loaded, same tradeoff the
+  // status tab already makes (see the "only applies to what's loaded" note below).
+  // Scoped to the active statusTab so the dropdown never offers a place that only
+  // exists on an archived (or only-active) trainer, which would otherwise always
+  // filter down to zero rows in the tab you're actually looking at.
+  const placeOptions = [...new Set(trainers.filter((t) => t.status === statusTab).map((t) => t.place).filter(Boolean))].sort()
+
+  // Search/course/language are already applied server-side (see trainersPath above) —
+  // this only layers the status tab, place filter, and sort on top of the already-loaded
+  // results.
+  const filtered = trainers
+    .filter((t) => t.status === statusTab && (!placeFilter || t.place === placeFilter))
+    .sort((a, b) => compareTrainers(a, b, sortBy))
+
+  const filterChips = []
+  if (courseFilter) {
+    filterChips.push({
+      key: 'course',
+      label: `Course: ${courses.find((c) => String(c.id) === courseFilter)?.name || courseFilter}`,
+      clear: () => setCourseFilter(''),
+    })
+  }
+  if (languageFilter) {
+    filterChips.push({
+      key: 'language',
+      label: `Language: ${languages.find((l) => String(l.id) === languageFilter)?.name || languageFilter}`,
+      clear: () => setLanguageFilter(''),
+    })
+  }
+  if (placeFilter) filterChips.push({ key: 'place', label: `Place: ${placeFilter}`, clear: () => setPlaceFilter('') })
+  if (sortBy !== 'name_asc') {
+    filterChips.push({ key: 'sort', label: `Sort: ${SORT_OPTIONS.find((o) => o.value === sortBy).label}`, clear: () => setSortBy('name_asc') })
+  }
+
+  function clearAllFilters() {
+    setCourseFilter('')
+    setLanguageFilter('')
+    setPlaceFilter('')
+    setSortBy('name_asc')
+  }
 
   function updateRate(index, field, value) {
     setRates((rs) => rs.map((r, i) => (i === index ? { ...r, [field]: value } : r)))
@@ -265,21 +342,22 @@ export default function TrainersPage() {
       </Modal>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex flex-wrap gap-3">
-          <input
-            placeholder="Search by name, trainer ID, or place…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="input max-w-sm"
-          />
-          <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="input max-w-xs">
-            <option value="">All courses</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </div>
+        <input
+          placeholder="Search by name, trainer ID, or place…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="input max-w-sm"
+        />
         <div className="flex gap-2 shrink-0">
+          <Button
+            variant={filterChips.length > 0 ? 'primary' : 'secondary'}
+            onClick={() => { setSortFilterTab('sort'); setFilterPanelOpen(true) }}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+              <path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" />
+            </svg>
+            Filters &amp; Sort
+          </Button>
           {['active', 'archived'].map((t) => (
             <Button key={t} variant={statusTab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setStatusTab(t)}>
               {t}
@@ -287,6 +365,100 @@ export default function TrainersPage() {
           ))}
         </div>
       </div>
+
+      <Modal open={filterPanelOpen} onClose={() => setFilterPanelOpen(false)} title="Sort & Filters" maxWidthClass="max-w-md">
+        <div className="flex gap-2 mb-5">
+          {[['sort', 'Sort By'], ['filter', 'Filter']].map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSortFilterTab(tab)}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                sortFilterTab === tab
+                  ? 'bg-primary text-white'
+                  : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {sortFilterTab === 'sort' ? (
+          <div className="space-y-4">
+            {SORT_FIELDS.map((field, i) => (
+              <div key={field.key} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">{field.label}</label>
+                <div className="flex gap-2">
+                  {field.options.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setSortBy(o.value)}
+                      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                        sortBy === o.value
+                          ? 'bg-primary text-white'
+                          : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Course</label>
+              <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="input">
+                <option value="">All courses</option>
+                {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Language</label>
+              <select value={languageFilter} onChange={(e) => setLanguageFilter(e.target.value)} className="input">
+                <option value="">All languages</option>
+                {languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Place</label>
+              <select value={placeFilter} onChange={(e) => setPlaceFilter(e.target.value)} className="input">
+                <option value="">All places</option>
+                {placeOptions.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 mt-6 pt-4 border-t border-gray-100">
+          <Button variant="ghost" onClick={clearAllFilters}>Clear</Button>
+          <Button className="flex-1" onClick={() => setFilterPanelOpen(false)}>Apply</Button>
+        </div>
+      </Modal>
+
+      {filterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {filterChips.map((chip) => (
+            <button
+              key={chip.key}
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint text-primary text-xs font-medium pl-3 pr-2 py-1 hover:bg-primary/15 transition-colors duration-150 ease-out focus-ring"
+            >
+              {chip.label}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+              </svg>
+            </button>
+          ))}
+          <button onClick={clearAllFilters} className="text-xs font-medium text-text-secondary hover:text-navy hover:underline focus-ring">
+            Clear all
+          </button>
+        </div>
+      )}
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">
@@ -347,7 +519,7 @@ export default function TrainersPage() {
         <div className="flex items-center justify-between mt-3">
           <p className="text-xs text-text-tertiary">
             Showing {filtered.length} {statusTab} trainer{filtered.length === 1 ? '' : 's'}
-            {hasMore && ` (${trainers.length} of ${trainersCount} loaded overall — the status tab only applies to what's loaded)`}
+            {hasMore && ` (${trainers.length} of ${trainersCount} loaded overall — the status tab and Place filter only apply to what's loaded)`}
           </p>
           <div className="flex gap-4">
             {page > 1 && (

@@ -13,6 +13,60 @@ import { usePickerSearch } from '../../hooks/usePickerSearch'
 
 const GRADES = Array.from({ length: 10 }, (_, i) => String(i + 3)) // std 3-12
 
+const SORT_FIELDS = [
+  { key: 'name', label: 'Name', options: [{ value: 'name_asc', label: 'A–Z' }, { value: 'name_desc', label: 'Z–A' }] },
+  {
+    key: 'progress',
+    label: 'Progress',
+    options: [{ value: 'progress_asc', label: 'Low to High' }, { value: 'progress_desc', label: 'High to Low' }],
+  },
+]
+const SORT_OPTIONS = SORT_FIELDS.flatMap((f) => f.options.map((o) => ({ value: o.value, label: `${f.label} (${o.label})` })))
+
+// Same union of values the table's Status column renders (Enrollment.STATUS_CHOICES
+// for a 1:1 student, BatchEnrollment.STATUS_CHOICES for a batch-only student), plus
+// "none" for a student with neither yet — matches the "—" the table shows them.
+const STATUS_FILTER_OPTIONS = [
+  { value: 'ongoing', label: 'Ongoing' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'active', label: 'Active (batch)' },
+  { value: 'withdrawn', label: 'Withdrawn' },
+  { value: 'none', label: 'Not enrolled' },
+]
+
+function studentEnrollmentStatus(student, studentPrimaryEnrollment, studentPrimaryBatchEnrollment) {
+  return studentPrimaryEnrollment[student.id]?.status || studentPrimaryBatchEnrollment[student.id]?.status || 'none'
+}
+
+// Progress is only tracked per-student for 1:1 enrollments (classes_completed/total) —
+// batch students and students with no enrollment yet have nothing to rank, so they
+// always sink to the bottom regardless of sort direction, rather than reading as "0%".
+function progressRatio(student, studentPrimaryEnrollment) {
+  const e = studentPrimaryEnrollment[student.id]
+  if (!e || !e.classes_total) return null
+  return e.classes_completed / e.classes_total
+}
+
+function compareStudents(a, b, sortBy, studentPrimaryEnrollment) {
+  switch (sortBy) {
+    case 'name_desc':
+      return b.name.localeCompare(a.name)
+    case 'progress_asc':
+    case 'progress_desc': {
+      const pa = progressRatio(a, studentPrimaryEnrollment)
+      const pb = progressRatio(b, studentPrimaryEnrollment)
+      if (pa === null && pb === null) return a.name.localeCompare(b.name)
+      if (pa === null) return 1
+      if (pb === null) return -1
+      const diff = sortBy === 'progress_asc' ? pa - pb : pb - pa
+      return diff || a.name.localeCompare(b.name)
+    }
+    default:
+      return a.name.localeCompare(b.name)
+  }
+}
+
 const EMPTY_FORM = {
   name: '', grade: '', source_type: 'B2B', client: '',
   parent_name: '', place: '', parent_phone_number: '',
@@ -30,11 +84,17 @@ export default function StudentsPage() {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusTab, setStatusTab] = useState('active')
+  const [sortBy, setSortBy] = useState('name_asc')
   const [sourceFilter, setSourceFilter] = useState('')
   const [clientFilter, setClientFilter] = useState('')
-  const [gradeFilter, setGradeFilter] = useState('')
+  const [clientFilterLabel, setClientFilterLabel] = useState('')
+  const [enrollmentStatusFilter, setEnrollmentStatusFilter] = useState('')
   const [trainerFilter, setTrainerFilter] = useState('')
+  const [trainerFilterLabel, setTrainerFilterLabel] = useState('')
   const [courseFilter, setCourseFilter] = useState('')
+  const [courseFilterLabel, setCourseFilterLabel] = useState('')
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false)
+  const [sortFilterTab, setSortFilterTab] = useState('sort')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState('')
@@ -142,12 +202,49 @@ export default function StudentsPage() {
       const matchesStatus = s.status === statusTab
       const matchesSource = !sourceFilter || s.source_type === sourceFilter
       const matchesClient = sourceFilter !== 'B2B' || !clientFilter || String(s.client) === clientFilter
-      const matchesGrade = !gradeFilter || s.grade === gradeFilter
+      const matchesEnrollmentStatus =
+        !enrollmentStatusFilter || studentEnrollmentStatus(s, studentPrimaryEnrollment, studentPrimaryBatchEnrollment) === enrollmentStatusFilter
       const matchesTrainer = !trainerFilter || (studentTrainerIds[s.id]?.has(Number(trainerFilter)) ?? false)
       const matchesCourse = !courseFilter || (studentCourseIds[s.id]?.has(Number(courseFilter)) ?? false)
-      return matchesStatus && matchesSource && matchesClient && matchesGrade && matchesTrainer && matchesCourse
+      return matchesStatus && matchesSource && matchesClient && matchesEnrollmentStatus && matchesTrainer && matchesCourse
     })
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => compareStudents(a, b, sortBy, studentPrimaryEnrollment))
+
+  const filterChips = []
+  if (sourceFilter) {
+    filterChips.push({
+      key: 'source',
+      label: `Source: ${sourceFilter}`,
+      clear: () => { setSourceFilter(''); setClientFilter(''); setClientFilterLabel('') },
+    })
+  }
+  if (sourceFilter === 'B2B' && clientFilter) {
+    filterChips.push({ key: 'client', label: `Client: ${clientFilterLabel}`, clear: () => { setClientFilter(''); setClientFilterLabel('') } })
+  }
+  if (enrollmentStatusFilter) {
+    filterChips.push({
+      key: 'status',
+      label: `Status: ${STATUS_FILTER_OPTIONS.find((o) => o.value === enrollmentStatusFilter).label}`,
+      clear: () => setEnrollmentStatusFilter(''),
+    })
+  }
+  if (trainerFilter) filterChips.push({ key: 'trainer', label: `Trainer: ${trainerFilterLabel}`, clear: () => { setTrainerFilter(''); setTrainerFilterLabel('') } })
+  if (courseFilter) filterChips.push({ key: 'course', label: `Class: ${courseFilterLabel}`, clear: () => { setCourseFilter(''); setCourseFilterLabel('') } })
+  if (sortBy !== 'name_asc') {
+    filterChips.push({ key: 'sort', label: `Sort: ${SORT_OPTIONS.find((o) => o.value === sortBy).label}`, clear: () => setSortBy('name_asc') })
+  }
+
+  function clearAllFilters() {
+    setSourceFilter('')
+    setClientFilter('')
+    setClientFilterLabel('')
+    setEnrollmentStatusFilter('')
+    setTrainerFilter('')
+    setTrainerFilterLabel('')
+    setCourseFilter('')
+    setCourseFilterLabel('')
+    setSortBy('name_asc')
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -281,6 +378,15 @@ export default function StudentsPage() {
           className="input max-w-sm"
         />
         <div className="flex gap-2 shrink-0">
+          <Button
+            variant={filterChips.length > 0 ? 'primary' : 'secondary'}
+            onClick={() => { setSortFilterTab('sort'); setFilterPanelOpen(true) }}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+              <path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" />
+            </svg>
+            Filters &amp; Sort
+          </Button>
           {['active', 'archived'].map((t) => (
             <Button key={t} variant={statusTab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setStatusTab(t)}>
               {t}
@@ -289,48 +395,137 @@ export default function StudentsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        <select
-          value={sourceFilter}
-          onChange={(e) => {
-            setSourceFilter(e.target.value)
-            setClientFilter('')
-          }}
-          className="input"
-        >
-          <option value="">All sources</option>
-          <option value="B2C">B2C</option>
-          <option value="B2B">B2B</option>
-        </select>
-        {sourceFilter === 'B2B' && (
-          <SearchableSelect
-            placeholder="All clients"
-            value={clientFilter}
-            onChange={setClientFilter}
-            loadOptions={(q) =>
-              pickerSearch.clients(q, { status: '' }).then((cs) => (q ? cs : [{ value: '', label: 'All clients' }, ...cs]))
-            }
-          />
+      <Modal open={filterPanelOpen} onClose={() => setFilterPanelOpen(false)} title="Sort & Filters" maxWidthClass="max-w-md">
+        <div className="flex gap-2 mb-5">
+          {[['sort', 'Sort By'], ['filter', 'Filter']].map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSortFilterTab(tab)}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                sortFilterTab === tab
+                  ? 'bg-primary text-white'
+                  : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {sortFilterTab === 'sort' ? (
+          <div className="space-y-4">
+            {SORT_FIELDS.map((field, i) => (
+              <div key={field.key} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">{field.label}</label>
+                <div className="flex gap-2">
+                  {field.options.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setSortBy(o.value)}
+                      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                        sortBy === o.value
+                          ? 'bg-primary text-white'
+                          : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Source</label>
+              <select
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value)
+                  setClientFilter('')
+                  setClientFilterLabel('')
+                }}
+                className="input"
+              >
+                <option value="">All sources</option>
+                <option value="B2C">B2C</option>
+                <option value="B2B">B2B</option>
+              </select>
+            </div>
+            {sourceFilter === 'B2B' && (
+              <div>
+                <label className="block text-xs font-medium text-text-secondary mb-1">Client</label>
+                <SearchableSelect
+                  placeholder="All clients"
+                  value={clientFilter}
+                  selectedLabel={clientFilterLabel}
+                  onChange={(v, o) => { setClientFilter(v); setClientFilterLabel(o?.label || '') }}
+                  loadOptions={(q) =>
+                    pickerSearch.clients(q, { status: '' }).then((cs) => (q ? cs : [{ value: '', label: 'All clients' }, ...cs]))
+                  }
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Status</label>
+              <select value={enrollmentStatusFilter} onChange={(e) => setEnrollmentStatusFilter(e.target.value)} className="input">
+                <option value="">All statuses</option>
+                {STATUS_FILTER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Trainer</label>
+              <SearchableSelect
+                placeholder="All trainers"
+                value={trainerFilter}
+                selectedLabel={trainerFilterLabel}
+                onChange={(v, o) => { setTrainerFilter(v); setTrainerFilterLabel(o?.label || '') }}
+                loadOptions={(q) =>
+                  pickerSearch.trainers(q, { status: '' }).then((ts) => (q ? ts : [{ value: '', label: 'All trainers' }, ...ts]))
+                }
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Classes</label>
+              <SearchableSelect
+                placeholder="All classes"
+                value={courseFilter}
+                selectedLabel={courseFilterLabel}
+                onChange={(v, o) => { setCourseFilter(v); setCourseFilterLabel(o?.label || '') }}
+                loadOptions={(q) => pickerSearch.courses(q).then((cs) => (q ? cs : [{ value: '', label: 'All classes' }, ...cs]))}
+              />
+            </div>
+          </div>
         )}
-        <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="input">
-          <option value="">All grades</option>
-          {GRADES.map((g) => <option key={g} value={g}>Std {g}</option>)}
-        </select>
-        <SearchableSelect
-          placeholder="All trainers"
-          value={trainerFilter}
-          onChange={setTrainerFilter}
-          loadOptions={(q) =>
-            pickerSearch.trainers(q, { status: '' }).then((ts) => (q ? ts : [{ value: '', label: 'All trainers' }, ...ts]))
-          }
-        />
-        <SearchableSelect
-          placeholder="All classes"
-          value={courseFilter}
-          onChange={setCourseFilter}
-          loadOptions={(q) => pickerSearch.courses(q).then((cs) => (q ? cs : [{ value: '', label: 'All classes' }, ...cs]))}
-        />
-      </div>
+
+        <div className="flex items-center gap-3 mt-6 pt-4 border-t border-gray-100">
+          <Button variant="ghost" onClick={clearAllFilters}>Clear</Button>
+          <Button className="flex-1" onClick={() => setFilterPanelOpen(false)}>Apply</Button>
+        </div>
+      </Modal>
+
+      {filterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {filterChips.map((chip) => (
+            <button
+              key={chip.key}
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint text-primary text-xs font-medium pl-3 pr-2 py-1 hover:bg-primary/15 transition-colors duration-150 ease-out focus-ring"
+            >
+              {chip.label}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+              </svg>
+            </button>
+          ))}
+          <button onClick={clearAllFilters} className="text-xs font-medium text-text-secondary hover:text-navy hover:underline focus-ring">
+            Clear all
+          </button>
+        </div>
+      )}
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">

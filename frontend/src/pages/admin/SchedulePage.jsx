@@ -9,6 +9,27 @@ import { DAY_OPTIONS, formatTime } from '../../utils/schedule'
 const SCHEDULE_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
   .map((code) => DAY_OPTIONS.find((d) => d.code === code))
 
+// Fixed categorical order (blue, green, magenta, yellow, aqua, orange, violet, red),
+// extended with more hues for centers with more trainers than the base palette covers.
+// Cycles past that point rather than capping, since every trainer needs its own color
+// here (there's no "Other" bucket to fold extras into).
+const TRAINER_COLORS = [
+  { bg: 'bg-blue-100', text: 'text-blue-700', sub: 'text-blue-600' },
+  { bg: 'bg-emerald-100', text: 'text-emerald-700', sub: 'text-emerald-600' },
+  { bg: 'bg-pink-100', text: 'text-pink-700', sub: 'text-pink-600' },
+  { bg: 'bg-amber-100', text: 'text-amber-700', sub: 'text-amber-600' },
+  { bg: 'bg-teal-100', text: 'text-teal-700', sub: 'text-teal-600' },
+  { bg: 'bg-orange-100', text: 'text-orange-700', sub: 'text-orange-600' },
+  { bg: 'bg-violet-100', text: 'text-violet-700', sub: 'text-violet-600' },
+  { bg: 'bg-red-100', text: 'text-red-700', sub: 'text-red-600' },
+  { bg: 'bg-cyan-100', text: 'text-cyan-700', sub: 'text-cyan-600' },
+  { bg: 'bg-lime-100', text: 'text-lime-700', sub: 'text-lime-600' },
+  { bg: 'bg-fuchsia-100', text: 'text-fuchsia-700', sub: 'text-fuchsia-600' },
+  { bg: 'bg-indigo-100', text: 'text-indigo-700', sub: 'text-indigo-600' },
+  { bg: 'bg-rose-100', text: 'text-rose-700', sub: 'text-rose-600' },
+  { bg: 'bg-sky-100', text: 'text-sky-700', sub: 'text-sky-600' },
+]
+
 // Full 24-hour range (7 AM through 11 PM, then wrapping to 12 AM - 6 AM), in display
 // order — mirrors WeeklyScheduleGrid.jsx's own range (the per-trainer grid on the
 // trainer detail page), same reasoning: no coaching center runs classes at 2 AM, so
@@ -50,6 +71,11 @@ export default function SchedulePage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [api])
+
+  const trainerColors = useMemo(() => {
+    const ids = [...new Set(rows.map((r) => r.trainer_id))].sort((a, b) => a - b)
+    return new Map(ids.map((id, i) => [id, TRAINER_COLORS[i % TRAINER_COLORS.length]]))
+  }, [rows])
 
   const filteredRows = trainerFilter ? rows.filter((r) => String(r.trainer_id) === trainerFilter) : rows
   const grid = useMemo(() => buildGrid(filteredRows), [filteredRows])
@@ -103,20 +129,21 @@ export default function SchedulePage() {
                     const entries = grid[d.code]?.[h] || []
                     return (
                       <td key={d.code} className="px-2 py-1.5 align-top border-2 border-gray-400 text-center">
-                        {entries.map((e) => (
-                          <div
-                            key={e.key}
-                            className={`rounded px-1.5 py-1 mb-1 leading-tight text-left ${
-                              e.is_demo ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'
-                            }`}
-                          >
-                            <div className="font-medium">{e.trainer_name}</div>
-                            {e.student_name}
-                            <div className={`text-[10px] ${e.is_demo ? 'text-violet-600' : 'text-emerald-600'}`}>
-                              {e.is_demo ? `Demo · ${e.course_name} · ${formatTime(e.time)}` : `${e.course_name} · ${formatTime(e.time)}`}
+                        {entries.map((e) => {
+                          const color = trainerColors.get(e.trainer_id) || TRAINER_COLORS[0]
+                          return (
+                            <div
+                              key={e.key}
+                              className={`rounded px-1.5 py-1 mb-1 leading-tight text-left ${color.bg} ${color.text}`}
+                            >
+                              <div className="font-medium">{e.trainer_name}</div>
+                              {e.student_name}
+                              <div className={`text-[10px] ${color.sub}`}>
+                                {e.is_demo ? `Demo · ${e.course_name} · ${formatTime(e.time)}` : `${e.course_name} · ${formatTime(e.time)}`}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </td>
                     )
                   })}

@@ -12,12 +12,48 @@ import { usePaginatedList } from '../../hooks/usePaginatedList'
 
 const EMPTY_FORM = { company_name: '', phone: '', email: '', rate_per_class: '', tagline: '' }
 
+const SORT_FIELDS = [
+  { key: 'name', label: 'Company name', options: [{ value: 'name_asc', label: 'A–Z' }, { value: 'name_desc', label: 'Z–A' }] },
+  {
+    key: 'active_students',
+    label: 'Active students',
+    options: [{ value: 'active_students_asc', label: 'Low to High' }, { value: 'active_students_desc', label: 'High to Low' }],
+  },
+  {
+    key: 'pending',
+    label: 'Pending amount',
+    options: [{ value: 'pending_asc', label: 'Low to High' }, { value: 'pending_desc', label: 'High to Low' }],
+  },
+]
+const SORT_OPTIONS = SORT_FIELDS.flatMap((f) => f.options.map((o) => ({ value: o.value, label: `${f.label} (${o.label})` })))
+
+function compareClients(a, b, sortBy) {
+  switch (sortBy) {
+    case 'name_desc':
+      return b.company_name.localeCompare(a.company_name)
+    case 'active_students_asc':
+      return a.active_student_count - b.active_student_count || a.company_name.localeCompare(b.company_name)
+    case 'active_students_desc':
+      return b.active_student_count - a.active_student_count || a.company_name.localeCompare(b.company_name)
+    case 'pending_asc':
+      return Number(a.pending_amount) - Number(b.pending_amount) || a.company_name.localeCompare(b.company_name)
+    case 'pending_desc':
+      return Number(b.pending_amount) - Number(a.pending_amount) || a.company_name.localeCompare(b.company_name)
+    default:
+      return a.company_name.localeCompare(b.company_name)
+  }
+}
+
 export default function ClientsPage() {
   const api = useApi()
   const { auth } = useAuth()
   const [summary, setSummary] = useState(null)
   const [search, setSearch] = useState('')
   const [statusTab, setStatusTab] = useState('active')
+  const [sortBy, setSortBy] = useState('name_asc')
+  const [overdueFilter, setOverdueFilter] = useState('')
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false)
+  const [sortFilterTab, setSortFilterTab] = useState('sort')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [logoFile, setLogoFile] = useState(null)
@@ -83,11 +119,31 @@ export default function ClientsPage() {
     }
   }
 
-  const filtered = clients.filter((c) => {
-    const matchesSearch = c.company_name.toLowerCase().includes(search.toLowerCase())
-    const matchesStatus = c.status === statusTab
-    return matchesSearch && matchesStatus
-  })
+  const filtered = clients
+    .filter((c) => {
+      const matchesSearch = c.company_name.toLowerCase().includes(search.toLowerCase())
+      const matchesStatus = c.status === statusTab
+      const matchesOverdue = !overdueFilter || (overdueFilter === 'yes' ? c.overdue_invoice_count > 0 : c.overdue_invoice_count === 0)
+      return matchesSearch && matchesStatus && matchesOverdue
+    })
+    .sort((a, b) => compareClients(a, b, sortBy))
+
+  const filterChips = []
+  if (overdueFilter) {
+    filterChips.push({
+      key: 'overdue',
+      label: `Overdue invoices: ${overdueFilter === 'yes' ? 'Yes' : 'No'}`,
+      clear: () => setOverdueFilter(''),
+    })
+  }
+  if (sortBy !== 'name_asc') {
+    filterChips.push({ key: 'sort', label: `Sort: ${SORT_OPTIONS.find((o) => o.value === sortBy).label}`, clear: () => setSortBy('name_asc') })
+  }
+
+  function clearAllFilters() {
+    setOverdueFilter('')
+    setSortBy('name_asc')
+  }
 
   return (
     <div>
@@ -135,6 +191,15 @@ export default function ClientsPage() {
           className="input max-w-sm"
         />
         <div className="flex gap-2 shrink-0">
+          <Button
+            variant={filterChips.length > 0 ? 'primary' : 'secondary'}
+            onClick={() => { setSortFilterTab('sort'); setFilterPanelOpen(true) }}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+              <path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" />
+            </svg>
+            Filters &amp; Sort
+          </Button>
           {['active', 'archived'].map((t) => (
             <Button key={t} variant={statusTab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setStatusTab(t)}>
               {t}
@@ -142,6 +207,96 @@ export default function ClientsPage() {
           ))}
         </div>
       </div>
+
+      <Modal open={filterPanelOpen} onClose={() => setFilterPanelOpen(false)} title="Sort & Filters" maxWidthClass="max-w-md">
+        <div className="flex gap-2 mb-5">
+          {[['sort', 'Sort By'], ['filter', 'Filter']].map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSortFilterTab(tab)}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                sortFilterTab === tab
+                  ? 'bg-primary text-white'
+                  : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {sortFilterTab === 'sort' ? (
+          <div className="space-y-4">
+            {SORT_FIELDS.map((field, i) => (
+              <div key={field.key} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">{field.label}</label>
+                <div className="flex gap-2">
+                  {field.options.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setSortBy(o.value)}
+                      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                        sortBy === o.value
+                          ? 'bg-primary text-white'
+                          : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <label className="block text-xs font-medium text-text-secondary mb-1.5">Has overdue invoices</label>
+            <div className="flex gap-2">
+              {[['yes', 'Yes'], ['no', 'No']].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setOverdueFilter((f) => (f === value ? '' : value))}
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                    overdueFilter === value
+                      ? 'bg-primary text-white'
+                      : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 mt-6 pt-4 border-t border-gray-100">
+          <Button variant="ghost" onClick={clearAllFilters}>Clear</Button>
+          <Button className="flex-1" onClick={() => setFilterPanelOpen(false)}>Apply</Button>
+        </div>
+      </Modal>
+
+      {filterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {filterChips.map((chip) => (
+            <button
+              key={chip.key}
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint text-primary text-xs font-medium pl-3 pr-2 py-1 hover:bg-primary/15 transition-colors duration-150 ease-out focus-ring"
+            >
+              {chip.label}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+              </svg>
+            </button>
+          ))}
+          <button onClick={clearAllFilters} className="text-xs font-medium text-text-secondary hover:text-navy hover:underline focus-ring">
+            Clear all
+          </button>
+        </div>
+      )}
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">
