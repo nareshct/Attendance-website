@@ -90,6 +90,60 @@ function timesOverlap(a, b) {
   return Math.abs(timeToMinutes(a) - timeToMinutes(b)) < CLASS_DURATION_MINUTES
 }
 
+const SORT_FIELDS = [
+  { key: 'student', label: 'Student', options: [{ value: 'student_asc', label: 'A–Z' }, { value: 'student_desc', label: 'Z–A' }] },
+  {
+    key: 'progress',
+    label: 'Progress',
+    options: [{ value: 'progress_asc', label: 'Low to High' }, { value: 'progress_desc', label: 'High to Low' }],
+  },
+  {
+    key: 'last_class',
+    label: 'Last class',
+    options: [{ value: 'last_class_desc', label: 'Most recent first' }, { value: 'last_class_asc', label: 'Oldest first' }],
+  },
+]
+const SORT_OPTIONS = SORT_FIELDS.flatMap((f) => f.options.map((o) => ({ value: o.value, label: `${f.label} (${o.label})` })))
+
+// Mirrors Enrollment.STATUS_CHOICES. Only Ongoing/Paused get their own tab above the
+// table — Completed/Withdrawn are reached through this filter instead (see
+// effectiveStatus below, which lets this take priority over the tab).
+const STATUS_FILTER_OPTIONS = [
+  { value: 'ongoing', label: 'Ongoing' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'withdrawn', label: 'Withdrawn' },
+]
+
+function compareEnrollments(a, b, sortBy) {
+  switch (sortBy) {
+    case 'student_desc':
+      return b.student_name.localeCompare(a.student_name)
+    case 'progress_asc':
+    case 'progress_desc': {
+      const pa = a.classes_total ? a.classes_completed / a.classes_total : null
+      const pb = b.classes_total ? b.classes_completed / b.classes_total : null
+      if (pa === null && pb === null) return a.student_name.localeCompare(b.student_name)
+      if (pa === null) return 1
+      if (pb === null) return -1
+      const diff = sortBy === 'progress_asc' ? pa - pb : pb - pa
+      return diff || a.student_name.localeCompare(b.student_name)
+    }
+    case 'last_class_asc':
+    case 'last_class_desc': {
+      if (!a.last_class_date && !b.last_class_date) return a.student_name.localeCompare(b.student_name)
+      if (!a.last_class_date) return 1
+      if (!b.last_class_date) return -1
+      const diff = sortBy === 'last_class_asc'
+        ? a.last_class_date.localeCompare(b.last_class_date)
+        : b.last_class_date.localeCompare(a.last_class_date)
+      return diff || a.student_name.localeCompare(b.student_name)
+    }
+    default:
+      return a.student_name.localeCompare(b.student_name)
+  }
+}
+
 // Mirrors find_schedule_conflict() in enrollments/services.py: resolves each
 // *shared* day's effective time (a day_time_overrides entry if one exists for that
 // day, else the flat classTime) and checks overlap per day — not one flat time check
@@ -145,9 +199,19 @@ export default function EnrollmentsPage() {
   // but not its rate data.
   const [selectedClient, setSelectedClient] = useState(null)
   const [substituteAssignments, setSubstituteAssignments] = useState([])
+  const [courses, setCourses] = useState([])
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [tab, setTab] = useState('ongoing')
+  const [sortBy, setSortBy] = useState('student_asc')
+  const [courseFilter, setCourseFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [trainerFilter, setTrainerFilter] = useState('')
+  const [trainerFilterLabel, setTrainerFilterLabel] = useState('')
+  const [clientFilter, setClientFilter] = useState('')
+  const [clientFilterLabel, setClientFilterLabel] = useState('')
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false)
+  const [sortFilterTab, setSortFilterTab] = useState('sort')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState('')
@@ -166,7 +230,15 @@ export default function EnrollmentsPage() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const enrollmentsPath = debouncedSearch ? `/api/enrollments/?search=${encodeURIComponent(debouncedSearch)}` : '/api/enrollments/'
+  // Trainer/client are filtered server-side (see EnrollmentViewSet.get_queryset) so they
+  // apply across every enrollment, not just whatever page happens to be loaded — course
+  // has no such backend param, so it's layered on client-side below instead, same as
+  // the status tab.
+  const enrollmentsParams = []
+  if (debouncedSearch) enrollmentsParams.push(`search=${encodeURIComponent(debouncedSearch)}`)
+  if (trainerFilter) enrollmentsParams.push(`trainer=${trainerFilter}`)
+  if (clientFilter) enrollmentsParams.push(`client=${clientFilter}`)
+  const enrollmentsPath = `/api/enrollments/${enrollmentsParams.length ? `?${enrollmentsParams.join('&')}` : ''}`
   const {
     items: enrollments, count: enrollmentCount, hasMore, loading, loadingMore,
     reload: loadEnrollments, loadMore, loadLess, page,
@@ -183,6 +255,10 @@ export default function EnrollmentsPage() {
   useEffect(() => {
     loadSubstituteAssignments().catch(() => {})
   }, [loadSubstituteAssignments])
+
+  useEffect(() => {
+    api('/api/courses/').then(setCourses).catch(() => {})
+  }, [api])
 
   function toggleDay(code) {
     setForm((f) => {
@@ -736,16 +812,54 @@ export default function EnrollmentsPage() {
   const substituteEnrollment = enrollments.find((en) => en.id === substituteId)
   const withdrawEnrollment = enrollments.find((en) => en.id === withdrawId)
 
-  // Search is already applied server-side (see enrollmentsPath above) — this only
-  // layers the status tab on top of the already-matching results, then sorts
-  // A-Z by student name (the API itself orders by -start_date, which reads as
-  // arbitrary here — see EnrollmentViewSet.get_queryset).
+  // Only Ongoing/Paused have their own tab now — Completed/Withdrawn are reached via
+  // the Status filter instead, which is why it takes priority over the tab here rather
+  // than being ANDed with it (ANDing would make picking "Completed" from the filter
+  // while the Ongoing tab is active always show zero rows).
+  const effectiveStatus = statusFilter || tab
+
+  // Search/trainer/client are already applied server-side (see enrollmentsPath above) —
+  // this only layers the status and course filter on top of the already-matching
+  // results, then sorts (the API itself orders by -start_date, which reads as arbitrary
+  // here — see EnrollmentViewSet.get_queryset).
   const filteredEnrollments = enrollments
-    .filter((e) => e.status === tab)
-    .sort((a, b) => a.student_name.localeCompare(b.student_name))
+    .filter((e) => e.status === effectiveStatus && (!courseFilter || String(e.course) === courseFilter))
+    .sort((a, b) => compareEnrollments(a, b, sortBy))
+
+  const filterChips = []
+  if (courseFilter) {
+    filterChips.push({
+      key: 'course',
+      label: `Course: ${courses.find((c) => String(c.id) === courseFilter)?.name || courseFilter}`,
+      clear: () => setCourseFilter(''),
+    })
+  }
+  if (statusFilter) {
+    filterChips.push({
+      key: 'status',
+      label: `Status: ${STATUS_FILTER_OPTIONS.find((o) => o.value === statusFilter)?.label || statusFilter}`,
+      clear: () => setStatusFilter(''),
+    })
+  }
+  if (trainerFilter) filterChips.push({ key: 'trainer', label: `Trainer: ${trainerFilterLabel}`, clear: () => { setTrainerFilter(''); setTrainerFilterLabel('') } })
+  if (clientFilter) filterChips.push({ key: 'client', label: `Client: ${clientFilterLabel}`, clear: () => { setClientFilter(''); setClientFilterLabel('') } })
+  if (sortBy !== 'student_asc') {
+    filterChips.push({ key: 'sort', label: `Sort: ${SORT_OPTIONS.find((o) => o.value === sortBy).label}`, clear: () => setSortBy('student_asc') })
+  }
+
+  function clearAllFilters() {
+    setCourseFilter('')
+    setStatusFilter('')
+    setTrainerFilter('')
+    setTrainerFilterLabel('')
+    setClientFilter('')
+    setClientFilterLabel('')
+    setSortBy('student_asc')
+  }
   // Actions only ever render for ongoing/paused/completed rows (see the Actions <td>
-  // below) — on the withdrawn tab every row fails that check, so the column would be
-  // entirely empty. Drop it there instead of showing a header with nothing under it.
+  // below) — filtered to Withdrawn (via the Status filter, since there's no tab for it
+  // anymore) every row fails that check, so the column would be entirely empty. Drop it
+  // there instead of showing a header with nothing under it.
   const hasEnrollmentActions = filteredEnrollments.some(
     (e) => e.status === 'ongoing' || e.status === 'paused' || e.status === 'completed'
   )
@@ -1332,13 +1446,138 @@ export default function EnrollmentsPage() {
           className="input max-w-sm"
         />
         <div className="flex gap-2 shrink-0">
-          {['ongoing', 'paused', 'completed', 'withdrawn'].map((t) => (
-            <Button key={t} variant={tab === t ? 'primary' : 'secondary'} className="capitalize" onClick={() => setTab(t)}>
+          <Button
+            variant={filterChips.length > 0 ? 'primary' : 'secondary'}
+            onClick={() => { setSortFilterTab('sort'); setFilterPanelOpen(true) }}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+              <path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" />
+            </svg>
+            Filters &amp; Sort
+          </Button>
+          {['ongoing', 'paused'].map((t) => (
+            <Button
+              key={t}
+              variant={!statusFilter && tab === t ? 'primary' : 'secondary'}
+              className="capitalize"
+              onClick={() => { setTab(t); setStatusFilter('') }}
+            >
               {t}
             </Button>
           ))}
         </div>
       </div>
+
+      <Modal open={filterPanelOpen} onClose={() => setFilterPanelOpen(false)} title="Sort & Filters" maxWidthClass="max-w-md">
+        <div className="flex gap-2 mb-5">
+          {[['sort', 'Sort By'], ['filter', 'Filter']].map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => setSortFilterTab(tabKey)}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                sortFilterTab === tabKey
+                  ? 'bg-primary text-white'
+                  : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {sortFilterTab === 'sort' ? (
+          <div className="space-y-4">
+            {SORT_FIELDS.map((field, i) => (
+              <div key={field.key} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">{field.label}</label>
+                <div className="flex gap-2">
+                  {field.options.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setSortBy(o.value)}
+                      className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150 ease-out focus-ring ${
+                        sortBy === o.value
+                          ? 'bg-primary text-white'
+                          : 'bg-white border border-gray-300 text-navy hover:bg-surface-sunken'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Course</label>
+              <select value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)} className="input">
+                <option value="">All courses</option>
+                {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Status</label>
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input">
+                <option value="">All statuses</option>
+                {STATUS_FILTER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Trainer</label>
+              <SearchableSelect
+                placeholder="All trainers"
+                value={trainerFilter}
+                selectedLabel={trainerFilterLabel}
+                onChange={(v, o) => { setTrainerFilter(v); setTrainerFilterLabel(o?.label || '') }}
+                loadOptions={(q) =>
+                  pickerSearch.trainers(q, { status: '' }).then((ts) => (q ? ts : [{ value: '', label: 'All trainers' }, ...ts]))
+                }
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-text-secondary mb-1">Client</label>
+              <SearchableSelect
+                placeholder="All clients"
+                value={clientFilter}
+                selectedLabel={clientFilterLabel}
+                onChange={(v, o) => { setClientFilter(v); setClientFilterLabel(o?.label || '') }}
+                loadOptions={(q) =>
+                  pickerSearch.clients(q, { status: '' }).then((cs) => (q ? cs : [{ value: '', label: 'All clients' }, ...cs]))
+                }
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 mt-6 pt-4 border-t border-gray-100">
+          <Button variant="ghost" onClick={clearAllFilters}>Clear</Button>
+          <Button className="flex-1" onClick={() => setFilterPanelOpen(false)}>Apply</Button>
+        </div>
+      </Modal>
+
+      {filterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {filterChips.map((chip) => (
+            <button
+              key={chip.key}
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint text-primary text-xs font-medium pl-3 pr-2 py-1 hover:bg-primary/15 transition-colors duration-150 ease-out focus-ring"
+            >
+              {chip.label}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+              </svg>
+            </button>
+          ))}
+          <button onClick={clearAllFilters} className="text-xs font-medium text-text-secondary hover:text-navy hover:underline focus-ring">
+            Clear all
+          </button>
+        </div>
+      )}
 
       <Card className="p-0 overflow-x-auto">
         <table className="table">
@@ -1438,7 +1677,7 @@ export default function EnrollmentsPage() {
             ))}
             {!loading && filteredEnrollments.length === 0 && (
               <tr><td colSpan={enrollmentColumnCount} className="px-4 py-6 text-center text-text-tertiary">
-                {search ? 'No enrollments match your search.' : `No ${tab} enrollments.`}
+                {search ? 'No enrollments match your search.' : `No ${effectiveStatus} enrollments.`}
               </td></tr>
             )}
             {loading && (
@@ -1451,8 +1690,8 @@ export default function EnrollmentsPage() {
       {!loading && enrollments.length > 0 && (
         <div className="flex items-center justify-between mt-3">
           <p className="text-xs text-text-tertiary">
-            Showing {filteredEnrollments.length} {tab} enrollment{filteredEnrollments.length === 1 ? '' : 's'}
-            {hasMore && ` (${enrollments.length} of ${enrollmentCount} loaded overall — search covers everything, but the status tab only applies to what's loaded)`}
+            Showing {filteredEnrollments.length} {effectiveStatus} enrollment{filteredEnrollments.length === 1 ? '' : 's'}
+            {hasMore && ` (${enrollments.length} of ${enrollmentCount} loaded overall — search, trainer, and client apply across everything, but status and course only apply to what's loaded)`}
           </p>
           <div className="flex gap-4">
             {page > 1 && (
