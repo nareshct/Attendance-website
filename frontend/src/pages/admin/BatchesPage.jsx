@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -27,6 +27,7 @@ const EMPTY_FORM = {
 
 export default function BatchesPage() {
   const api = useApi()
+  const navigate = useNavigate()
   const pickerSearch = usePickerSearch()
   const [trainers, setTrainers] = useState([])
   const [summary, setSummary] = useState(null)
@@ -304,10 +305,16 @@ export default function BatchesPage() {
           </thead>
           <tbody>
             {filtered.map((b, i) => (
-              <tr key={b.id} className="table-row">
+              <tr key={b.id} className="table-row cursor-pointer" onClick={() => navigate(`/admin/batches/${b.id}`)}>
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
-                  <Link to={`/admin/batches/${b.id}`} className="font-medium text-primary hover:underline focus-ring">{b.name}</Link>
+                  <Link
+                    to={`/admin/batches/${b.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-gray-700 focus-ring"
+                  >
+                    {b.name}
+                  </Link>
                 </td>
                 <td className="table-cell">{b.course_name}</td>
                 <td className="table-cell text-text-secondary">

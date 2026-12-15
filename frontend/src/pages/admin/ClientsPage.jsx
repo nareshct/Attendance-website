@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { apiUpload } from '../../api/client'
 import { Alert } from '../../components/Alert'
 import { ArchiveClientModal } from '../../components/ArchiveClientModal'
@@ -46,6 +46,7 @@ function compareClients(a, b, sortBy) {
 
 export default function ClientsPage() {
   const api = useApi()
+  const navigate = useNavigate()
   const { auth } = useAuth()
   const [summary, setSummary] = useState(null)
   const [search, setSearch] = useState('')
@@ -313,10 +314,16 @@ export default function ClientsPage() {
           </thead>
           <tbody>
             {filtered.map((c, i) => (
-              <tr key={c.id} className="table-row">
+              <tr key={c.id} className="table-row cursor-pointer" onClick={() => navigate(`/admin/clients/${c.id}`)}>
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
-                  <Link to={`/admin/clients/${c.id}`} className="font-medium text-primary hover:underline focus-ring">{c.company_name}</Link>
+                  <Link
+                    to={`/admin/clients/${c.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-gray-700 focus-ring"
+                  >
+                    {c.company_name}
+                  </Link>
                 </td>
                 <td className="table-cell">{c.phone}</td>
                 <td className="table-cell tabular-nums">{c.active_student_count}</td>
@@ -328,7 +335,7 @@ export default function ClientsPage() {
                     c.overdue_invoice_count
                   )}
                 </td>
-                <td className="table-cell">
+                <td className="table-cell" onClick={(e) => e.stopPropagation()}>
                   {c.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(c)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive

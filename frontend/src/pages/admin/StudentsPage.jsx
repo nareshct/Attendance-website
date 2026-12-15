@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ArchiveStudentModal } from '../../components/ArchiveStudentModal'
 import { Badge } from '../../components/Badge'
@@ -74,6 +74,7 @@ const EMPTY_FORM = {
 
 export default function StudentsPage() {
   const api = useApi()
+  const navigate = useNavigate()
   const pickerSearch = usePickerSearch()
   const [clients, setClients] = useState([])
   const [languages, setLanguages] = useState([])
@@ -542,10 +543,16 @@ export default function StudentsPage() {
           </thead>
           <tbody>
             {filtered.map((s, i) => (
-              <tr key={s.id} className="table-row">
+              <tr key={s.id} className="table-row cursor-pointer" onClick={() => navigate(`/admin/students/${s.id}`)}>
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
-                  <Link to={`/admin/students/${s.id}`} className="font-medium text-primary hover:underline focus-ring">{s.name}</Link>
+                  <Link
+                    to={`/admin/students/${s.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-gray-700 focus-ring"
+                  >
+                    {s.name}
+                  </Link>
                 </td>
                 <td className="table-cell">{s.source_type === 'B2B' ? (s.client_name || '—') : 'Own'}</td>
                 <td className="table-cell">
@@ -575,7 +582,7 @@ export default function StudentsPage() {
                     '—'
                   )}
                 </td>
-                <td className="table-cell">
+                <td className="table-cell" onClick={(e) => e.stopPropagation()}>
                   {s.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(s)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive

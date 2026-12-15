@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ArchiveTrainerModal } from '../../components/ArchiveTrainerModal'
 import { AvailabilityEditor } from '../../components/AvailabilityEditor'
@@ -45,6 +45,7 @@ function compareTrainers(a, b, sortBy) {
 
 export default function TrainersPage() {
   const api = useApi()
+  const navigate = useNavigate()
   const [courses, setCourses] = useState([])
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -477,10 +478,16 @@ export default function TrainersPage() {
           </thead>
           <tbody>
             {filtered.map((t, i) => (
-              <tr key={t.id} className="table-row">
+              <tr key={t.id} className="table-row cursor-pointer" onClick={() => navigate(`/admin/trainers/${t.id}`)}>
                 <td className="table-cell text-text-tertiary">{i + 1}</td>
                 <td className="table-cell">
-                  <Link to={`/admin/trainers/${t.id}`} className="font-medium text-primary hover:underline focus-ring">{t.name}</Link>
+                  <Link
+                    to={`/admin/trainers/${t.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-gray-700 focus-ring"
+                  >
+                    {t.name}
+                  </Link>
                 </td>
                 <td className="table-cell">{t.phone_number}</td>
                 <td className="table-cell">{t.place}</td>
@@ -492,7 +499,7 @@ export default function TrainersPage() {
                 </td>
                 <td className="table-cell">{t.active_student_count}</td>
                 <td className="table-cell tabular-nums text-warning font-medium">₹{t.payout_pending}</td>
-                <td className="table-cell">
+                <td className="table-cell" onClick={(e) => e.stopPropagation()}>
                   {t.status === 'active' ? (
                     <button onClick={() => setArchiveTarget(t)} className="text-xs text-text-secondary hover:text-error focus-ring">
                       Archive
