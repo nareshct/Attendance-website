@@ -4,7 +4,8 @@ import { Card } from '../../components/Card'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useApi } from '../../hooks/useApi'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
-import { DAY_OPTIONS, formatTime } from '../../utils/schedule'
+import { formatDate } from '../../utils/date'
+import { DAY_OPTIONS, currentWeekDates, formatTime } from '../../utils/schedule'
 
 const SCHEDULE_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
   .map((code) => DAY_OPTIONS.find((d) => d.code === code))
@@ -79,6 +80,7 @@ export default function SchedulePage() {
 
   const filteredRows = trainerFilter ? rows.filter((r) => String(r.trainer_id) === trainerFilter) : rows
   const grid = useMemo(() => buildGrid(filteredRows), [filteredRows])
+  const weekDates = currentWeekDates()
   const hoursWithEntries = new Set()
   Object.values(grid).forEach((byHour) => Object.keys(byHour).forEach((h) => hoursWithEntries.add(Number(h))))
   const HOURS = ALL_HOURS.filter((h) => BUSINESS_HOURS.has(h) || hoursWithEntries.has(h))
@@ -114,7 +116,8 @@ export default function SchedulePage() {
                 </th>
                 {SCHEDULE_DAYS.map((d) => (
                   <th key={d.code} className="px-2 py-2 text-center border-2 border-gray-400 font-semibold bg-blue-100 text-blue-800">
-                    {d.label}
+                    <div>{d.label}</div>
+                    <div className="text-[10px] font-normal text-blue-600">{formatDate(weekDates[d.code]).slice(0, 5)}</div>
                   </th>
                 ))}
               </tr>

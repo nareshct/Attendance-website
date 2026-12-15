@@ -23,6 +23,20 @@ export function dayCodeForDate(dateStr) {
   return DAY_CODES_BY_JS_DAY[new Date(y, m - 1, d).getDay()]
 }
 
+// This calendar week's actual date for each day code, keyed off today's date — recomputes
+// fresh on every render, so the header automatically rolls over to the next week once
+// today crosses into a new Sunday, instead of needing any stored/updated state.
+export function currentWeekDates() {
+  const now = new Date()
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
+  const dates = {}
+  DAY_CODES_BY_JS_DAY.forEach((code, i) => {
+    const dt = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i)
+    dates[code] = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  })
+  return dates
+}
+
 export function formatDays(classDays) {
   if (!classDays) return '—'
   const codes = classDays.split(',')

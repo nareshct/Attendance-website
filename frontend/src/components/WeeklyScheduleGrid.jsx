@@ -1,5 +1,5 @@
 import { formatDate } from '../utils/date'
-import { DAY_OPTIONS, dayCodeForDate, effectiveTimeForDay, formatTime } from '../utils/schedule'
+import { DAY_OPTIONS, currentWeekDates, dayCodeForDate, effectiveTimeForDay, formatTime } from '../utils/schedule'
 
 const SCHEDULE_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
   .map((code) => DAY_OPTIONS.find((d) => d.code === code))
@@ -9,21 +9,6 @@ const ALL_HOURS = [...Array.from({ length: 17 }, (_, i) => i + 7), ...Array.from
 // Default visible range — no coaching center runs classes at 2 AM, so the middle-of-the-night
 // rows are only shown if a class is actually scheduled there (see hours below).
 const BUSINESS_HOURS = new Set(Array.from({ length: 15 }, (_, i) => i + 7)) // 7 AM - 9 PM
-
-// The header shows this actual calendar week's date under each day name — the grid
-// itself is a recurring pattern (same every week for an ongoing enrollment), but
-// pairing it with real dates makes it unambiguous which "Wed" a one-time demo class
-// (see below) falls on, and generally grounds the recurring view in "this week."
-function currentWeekDates() {
-  const now = new Date()
-  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
-  const dates = {}
-  SCHEDULE_DAYS.forEach((d, i) => {
-    const dt = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i)
-    dates[d.code] = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-  })
-  return dates
-}
 
 // A demo class is a one-time dated slot, not a recurring weekly class like an ongoing
 // enrollment — it's placed in the grid on the weekday its date falls on (so the trainer
