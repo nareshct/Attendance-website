@@ -1,3 +1,4 @@
+import hmac
 import logging
 
 from django.conf import settings
@@ -6,8 +7,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core.management import call_command
 from django.core.validators import validate_email
 from django.db.models import Q
+from django.http import FileResponse, Http404, HttpResponse
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import status
@@ -353,3 +356,43 @@ class SearchView(APIView):
             })
 
         return Response(results)
+
+
+def serve_spa(request, path=''):
+    """Catch-all for anything not matched by admin/, api/, or media/ above — React
+    Router handles routing client-side, but a *direct* hit on a sub-route (a
+    password-reset email link, a bookmark, a page refresh) is a real HTTP request
+    for that path, which has to resolve to the same index.html for the SPA to even
+    load and take over routing. WhiteNoise (WHITENOISE_ROOT, see settings.py)
+    already serves this directly for "/" and falls through to here for every other
+    path, so this is mainly the deep-link case.
+    """
+    index_path = settings.FRONTEND_DIST / 'index.html'
+    if not index_path.exists():
+        raise Http404('Frontend build not found — run `npm run build` in frontend/.')
+    return FileResponse(open(index_path, 'rb'), content_type='text/html')
+
+
+# Commands safe to expose through the token-gated endpoint below — deliberately an
+# allowlist, not arbitrary call_command(), since this endpoint has no auth beyond
+# the token. See CRON_TOKEN in settings.py and backend/README-DEPLOY-PYTHONANYWHERE.md.
+CRON_ALLOWED_COMMANDS = {
+    'send_admin_digest',
+    'auto_archive_completed_students',
+    'backup_database',
+    'backup_files',
+}
+
+
+def run_cron_task(request, token, command):
+    """PythonAnywhere's free tier has no scheduled-task feature, so an external
+    cron service (e.g. cron-job.org) hits this URL instead. Wrong/missing token or
+    an unrecognized command both 404 — same response either way, so a guess doesn't
+    learn anything about which part was wrong.
+    """
+    if not settings.CRON_TOKEN or not hmac.compare_digest(token, settings.CRON_TOKEN):
+        raise Http404()
+    if command not in CRON_ALLOWED_COMMANDS:
+        raise Http404()
+    call_command(command)
+    return HttpResponse('ok')

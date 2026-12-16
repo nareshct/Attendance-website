@@ -15,9 +15,9 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve as serve_static
 
 from .views import (
     ChangePasswordView,
@@ -29,6 +29,8 @@ from .views import (
     SearchView,
     UpdateEmailView,
     UpdateNameView,
+    run_cron_task,
+    serve_spa,
 )
 
 admin.site.site_header = 'Apex Binary Admin'
@@ -59,7 +61,18 @@ urlpatterns = [
     path('api/', include('audit.urls')),
     path('api/', include('batches.urls')),
     path('api/', include('notifications.urls')),
+
+    # Always on (not just DEBUG) — unlike STATIC_ROOT, MEDIA_ROOT isn't handled by
+    # WhiteNoise, so without this uploaded course materials 404 in production.
+    re_path(r'^media/(?P<path>.*)$', serve_static, {'document_root': settings.MEDIA_ROOT}),
+
+    # Token-gated management-command trigger — see run_cron_task's docstring and
+    # CRON_TOKEN in settings.py.
+    path('cron/<str:token>/<str:command>/', run_cron_task, name='cron-task'),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+# Catch-all: anything above didn't match (a React Router route, most likely) gets
+# index.html so the SPA can load and take over client-side routing. Must stay last.
+urlpatterns += [
+    re_path(r'^.*$', serve_spa),
+]

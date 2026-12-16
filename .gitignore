@@ -11,7 +11,9 @@ backend/backup_dummy_data.json
 .env
 *.log
 node_modules/
-dist/
+# frontend/dist is intentionally tracked (not ignored) — PythonAnywhere has no
+# Node.js to build it, so the build output has to be committed and `git pull`ed
+# there; see backend/README-DEPLOY-PYTHONANYWHERE.md.
 build/
 .DS_Store
 

@@ -196,11 +196,23 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
 }
 
-# Uploaded files (course materials) — local disk. Deliberately not moved to S3/R2 yet:
-# free-tier hosts wipe this on redeploy, which is an accepted trade-off for now (see
-# backend/README-DEPLOY.md) rather than something worth the added complexity today.
+# Uploaded files (course materials) — local disk. On PythonAnywhere this persists
+# across deploys (unlike Render's free tier, which the comment this replaced was
+# warning about) — see backend/README-DEPLOY-PYTHONANYWHERE.md.
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# The built frontend (frontend/dist, committed to git since PythonAnywhere has no
+# Node.js to build it — see frontend/README.md) is served directly by WhiteNoise
+# from the site root: index.html at "/", hashed JS/CSS under "/assets/", etc. Falls
+# straight through to Django's own URLs (including the SPA catch-all in
+# config/urls.py) for any path that isn't a real file in that directory — e.g. a
+# deep link like /reset-password/<uid>/<token>/ from a password-reset email.
+# Guarded by exists() so `manage.py runserver` still works before the frontend has
+# ever been built locally.
+FRONTEND_DIST = BASE_DIR.parent / 'frontend' / 'dist'
+if FRONTEND_DIST.exists():
+    WHITENOISE_ROOT = FRONTEND_DIST
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -245,27 +257,34 @@ CORS_ALLOWED_ORIGINS = config(
 CORS_EXPOSE_HEADERS = ['Content-Disposition']
 
 # Email — currently only used for the admin "forgot password" flow (see
-# config.views.PasswordResetRequestView). Falls back to printing emails to the
-# console instead of crashing when no real credentials are configured yet, so
-# local development works before the .env is filled in.
-EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+# config.views.PasswordResetRequestView) and a few admin-facing digests/backups.
+# Sent via Resend's HTTP API (see config/email_backends.py) rather than SMTP —
+# PythonAnywhere's free tier blocks outbound SMTP entirely, but allows HTTPS to a
+# small allowlist that includes api.resend.com. Falls back to printing emails to
+# the console instead of crashing when no API key is configured yet, so local
+# development works before the .env is filled in.
+RESEND_API_KEY = config('RESEND_API_KEY', default='')
 EMAIL_BACKEND = (
-    'django.core.mail.backends.smtp.EmailBackend'
-    if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD
+    'config.email_backends.ResendEmailBackend'
+    if RESEND_API_KEY
     else 'django.core.mail.backends.console.EmailBackend'
 )
-EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
-EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'no-reply@localhost')
-# The "From" address on error emails specifically (see LOGGING/ADMINS below) —
-# separate from DEFAULT_FROM_EMAIL since some SMTP providers reject a From address
-# that doesn't match the authenticated account.
-SERVER_EMAIL = config('SERVER_EMAIL', default=EMAIL_HOST_USER or 'no-reply@localhost')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='no-reply@localhost')
+# The "From" address on error emails specifically (see LOGGING/ADMINS below).
+SERVER_EMAIL = config('SERVER_EMAIL', default=DEFAULT_FROM_EMAIL)
 
 # Base URL of the frontend — used to build the link inside the password-reset email.
+# On PythonAnywhere this is the same host as the API (frontend + backend share one
+# domain), unlike the old Vercel+Render split.
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+
+# Long random secret for the /cron/<token>/<command>/ endpoint (see config/urls.py
+# and config/views.py's CronTaskView) — PythonAnywhere's free tier has no scheduled-
+# task feature, so periodic management commands (send_admin_digest,
+# auto_archive_completed_students, backup_database, backup_files) are triggered by
+# an external cron service (e.g. cron-job.org) hitting this URL instead. Empty by
+# default so the endpoint 404s on every request until explicitly configured.
+CRON_TOKEN = config('CRON_TOKEN', default='')
 
 # How long a password-reset link stays valid, in seconds — enforced by Django's
 # default_token_generator (used in PasswordResetConfirmView). Default is 3 days;
