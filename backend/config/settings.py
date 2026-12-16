@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'reports',
     'audit',
     'batches',
+    'notifications',
 ]
 
 MIDDLEWARE = [
@@ -231,6 +232,7 @@ REST_FRAMEWORK = {
         'login': '5/min',
         'password_reset': '3/min',
         'parent_link': '30/min',
+        'change_password': '5/min',
     },
 }
 

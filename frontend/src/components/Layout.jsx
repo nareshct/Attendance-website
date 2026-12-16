@@ -1,79 +1,59 @@
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { HeaderActionsContext } from '../context/header-actions-context-object'
 import { useAuth } from '../hooks/useAuth'
-import { GlobalSearch } from './GlobalSearch'
+import { Rail } from './shell/Rail'
+import { Topbar } from './shell/Topbar'
 
-export default function Layout({ title, navItems, accentClass }) {
+function activeNavLabel(navItems, pathname, fallback) {
+  const matches = navItems.filter((item) =>
+    item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`),
+  )
+  if (matches.length === 0) return fallback
+  // Longest `to` wins, so a detail route like /admin/students/:id resolves to
+  // "Students" rather than a shorter sibling prefix accidentally matching.
+  return matches.sort((a, b) => b.to.length - a.to.length)[0].label
+}
+
+// Same 900px breakpoint the shell stylesheet already uses to hide the topbar
+// search box — below it, the fixed 208px rail eats too much of a phone-width
+// screen to default to open.
+const NARROW_SCREEN_QUERY = '(max-width: 900px)'
+
+export default function Layout({ title, navItems }) {
   const { auth, logout } = useAuth()
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(NARROW_SCREEN_QUERY).matches,
+  )
+  const [actions, setActions] = useState(null)
+
+  const pageTitle = useMemo(
+    () => activeNavLabel(navItems, location.pathname, title),
+    [navItems, location.pathname, title],
+  )
+
+  // Pages that want a header action call useHeaderActions(node, deps), which
+  // clears itself (setActions(null)) on unmount — i.e. exactly when React
+  // Router unmounts the old route element on navigation — so a page that
+  // doesn't call it never inherits the previous page's stale button.
+  const headerActionsCtx = useMemo(() => ({ setActions }), [])
 
   return (
-    <div className="h-screen flex bg-gray-50 overflow-hidden">
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-      <aside
-        className={`w-64 shrink-0 ${accentClass} text-white flex flex-col h-full overflow-y-auto fixed inset-y-0 left-0 z-40 transform transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="p-3 text-base font-semibold border-b border-white/10 truncate shrink-0">
-          {auth.role === 'trainer' || auth.role === 'client' ? `Hello, ${auth.name || auth.username}` : title}
+    <div className={`app-shell${collapsed ? ' nav-collapsed' : ''}`}>
+      <Rail navItems={navItems} />
+      <Topbar collapsed={collapsed} onToggleRail={() => setCollapsed((c) => !c)} auth={auth} logout={logout} />
+      <div className="content shell-scroll">
+        <div className="content-header">
+          <h2>{pageTitle}</h2>
+          <div className="topbar-spacer" />
+          <div className="content-header-actions">{actions}</div>
         </div>
-        <nav className="flex-1 p-3 space-y-0.5">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setMobileOpen(false)}
-              className={({ isActive }) =>
-                `block rounded-lg border-l-2 px-3.5 py-2.5 text-sm transition-colors duration-150 ease-out ${
-                  isActive
-                    ? 'border-white bg-white/15 font-medium text-white'
-                    : 'border-transparent text-white/80 hover:bg-white/10 hover:text-white'
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="p-4 border-t border-white/10 text-sm space-y-2">
-          <div className="truncate text-white/80">{auth.username}</div>
-          <button
-            onClick={logout}
-            className="w-full rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20 transition-colors duration-150 ease-out"
-          >
-            Log out
-          </button>
+        <div className="content-body">
+          <HeaderActionsContext.Provider value={headerActionsCtx}>
+            <Outlet />
+          </HeaderActionsContext.Provider>
         </div>
-      </aside>
-      <div className="flex-1 h-full flex flex-col overflow-hidden">
-        <div className="lg:hidden flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-white shrink-0">
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="p-2 -ml-2 rounded-lg transition-colors duration-150 ease-out hover:bg-surface-sunken"
-            aria-label="Open menu"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6 text-navy">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" />
-            </svg>
-          </button>
-          <span className="font-semibold text-navy truncate">{title}</span>
-        </div>
-        <main className="flex-1 overflow-y-auto p-6">
-          {auth.role === 'admin' && (
-            <div className="flex justify-end mb-4">
-              <GlobalSearch />
-            </div>
-          )}
-          <Outlet />
-        </main>
       </div>
     </div>
   )

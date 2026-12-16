@@ -3,9 +3,10 @@ from datetime import datetime
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MinValueValidator
-from django.db import IntegrityError, models, transaction
+from django.db import models
 from django.utils import timezone
 
+from config.models import IdSequence
 from courses.models import Course
 from languages.models import Language
 
@@ -63,25 +64,10 @@ class Trainer(models.Model):
             super().save(*args, **kwargs)
             return
 
-        # Retry on a unique-constraint collision — two near-simultaneous creates can
-        # both compute the same next_seq from the same "last" row before either commits.
         year = timezone.now().year
-        prefix = f'TRN-{year}-'
-        for attempt in range(5):
-            last = (
-                Trainer.objects.filter(trainer_id__startswith=prefix)
-                .order_by('-trainer_id')
-                .first()
-            )
-            next_seq = int(last.trainer_id.rsplit('-', 1)[1]) + 1 if last else 1
-            self.trainer_id = f'{prefix}{next_seq:03d}'
-            try:
-                with transaction.atomic():
-                    super().save(*args, **kwargs)
-                return
-            except IntegrityError:
-                if attempt == 4:
-                    raise
+        next_seq = IdSequence.next_value(f'trainer-{year}')
+        self.trainer_id = f'TRN-{year}-{next_seq:03d}'
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.trainer_id} — {self.name}'

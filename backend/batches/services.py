@@ -1,15 +1,38 @@
+import csv
+import io
 import re
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
 
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from openpyxl import Workbook, load_workbook
 
 from students.models import Student
+from trainers.models import Trainer
 
 from .models import PAYMENT_MILESTONES, Batch, BatchEnrollment, BatchInstallment
+
+
+def parse_name_list(value):
+    """Splits a Batch.trainer_names-style field back into individual names. A plain
+    value.split(',') would wrongly fragment any name that itself contains a literal
+    comma (e.g. "Ravi (guest, Saturdays only)") — such entries are stored
+    comma-quoted instead (see join_name_list()), so this parses with the same CSV
+    rule: a quoted field's commas are literal, not separators."""
+    if not value:
+        return []
+    return [n.strip() for n in next(csv.reader(io.StringIO(value)), []) if n.strip()]
+
+
+def join_name_list(names):
+    """Inverse of parse_name_list() — only quotes a name when it actually needs it
+    (contains a comma or a literal quote), so the common case with no commas in any
+    name stays identical to the old plain ', '-joined string."""
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator='').writerow(names)
+    return buf.getvalue()
 
 
 # Mirrors reports.views.csv_safe() — a cell starting with =, +, -, or @ is executed as
@@ -320,17 +343,61 @@ def build_import_template():
     return buffer
 
 
-def batch_ids_for_trainer(trainer_name):
+def _trainer_name_is_unique(trainer):
+    """False if another registered Trainer (any status) shares this exact name —
+    in that case, matching by name alone can't tell the two apart, so callers below
+    stop trusting the free-text name match for this trainer entirely. See Batch's
+    docstring."""
+    return Trainer.objects.filter(name__iexact=trainer.name).exclude(pk=trainer.pk).count() == 0
+
+
+def _batches_with_name_match(trainer_name):
     """Batches where `trainer_name` appears in the free-text trainer_names list
-    (case-insensitive, comma-split) — trainer_names isn't a relation to the Trainer
-    table (see Batch's docstring), so this can't be a normal filter() lookup."""
+    (case-insensitive) — trainer_names isn't a relation to the Trainer table (see
+    Batch's docstring), so this can't be a normal filter() lookup."""
     name = (trainer_name or '').strip().lower()
     if not name:
-        return []
-    return [
+        return set()
+    return {
         b.id for b in Batch.objects.only('id', 'trainer_names')
-        if name in [n.strip().lower() for n in b.trainer_names.split(',') if n.strip()]
-    ]
+        if name in [n.lower() for n in parse_name_list(b.trainer_names)]
+    }
+
+
+def batch_ids_for_trainer(trainer):
+    """Batches this trainer can access: always those they're explicitly linked to
+    (Batch.trainers — set by an admin picking "existing trainer"), plus — only when
+    their name is globally unique among registered trainers — batches where their
+    name merely appears in the free-text trainer_names list. Two trainers sharing a
+    name no longer both match that shared text; an explicit link is what
+    disambiguates which one actually belongs. See Batch's docstring."""
+    linked_ids = set(trainer.co_taught_batches.values_list('id', flat=True))
+    if not _trainer_name_is_unique(trainer):
+        return list(linked_ids)
+    return list(linked_ids | _batches_with_name_match(trainer.name))
+
+
+def batch_payouts_for_trainer(queryset, trainer):
+    """Same disambiguation rule as batch_ids_for_trainer(), applied to a BatchPayout
+    queryset: always rows explicitly linked via `recipient`, plus — only when the
+    trainer's name is globally unique — unlinked rows whose recipient_name matches
+    it by text."""
+    if _trainer_name_is_unique(trainer):
+        return queryset.filter(Q(recipient=trainer) | Q(recipient__isnull=True, recipient_name__iexact=trainer.name))
+    return queryset.filter(recipient=trainer)
+
+
+def payout_matches_trainer(payout, trainer):
+    """Python-side equivalent of batch_payouts_for_trainer(), for filtering an
+    already-fetched/prefetched list (e.g. MyBatchSerializer.get_payouts) instead of
+    issuing a fresh query."""
+    if payout.recipient_id == trainer.id:
+        return True
+    return (
+        payout.recipient_id is None
+        and _trainer_name_is_unique(trainer)
+        and payout.recipient_name.strip().lower() == trainer.name.strip().lower()
+    )
 
 
 def all_batches_summary():

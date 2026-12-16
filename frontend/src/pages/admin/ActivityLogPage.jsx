@@ -87,7 +87,6 @@ export default function ActivityLogPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-2">Activity Log</h1>
       <p className="text-sm text-text-secondary mb-6">
         A trail of sensitive actions — payments, transfers, and deletions — showing who did what and when.
       </p>

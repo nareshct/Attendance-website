@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate } from '../../utils/date'
@@ -302,13 +303,13 @@ export default function DemoClassesPage() {
   const decidedCount = enrolledCount + declinedCount
   const conversionRate = decidedCount > 0 ? Math.round((enrolledCount / decidedCount) * 100) : null
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setCreateError('') }}>+ New demo class</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Demo Classes</h1>
-        <Button onClick={() => { setShowForm(true); setCreateError('') }}>+ New demo class</Button>
-      </div>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

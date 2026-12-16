@@ -11,7 +11,7 @@ def get_archive_blockers(trainer):
 
     from attendance.models import AttendanceRequest
     from batches.models import Batch, BatchPayout
-    from batches.services import batch_ids_for_trainer
+    from batches.services import batch_ids_for_trainer, batch_payouts_for_trainer
     from billing.models import Payout
     from billing.services import current_cycle_summary
     from enrollments.models import Enrollment, SubstituteAssignment
@@ -20,7 +20,7 @@ def get_archive_blockers(trainer):
         trainer=trainer, status__in=['ongoing', 'paused'],
     ).select_related('student', 'course').order_by('student__name')
 
-    batch_ids = batch_ids_for_trainer(trainer.name)
+    batch_ids = batch_ids_for_trainer(trainer)
     ongoing_batches = Batch.objects.filter(id__in=batch_ids, status='ongoing').select_related('course').order_by('name')
 
     pending_requests = AttendanceRequest.objects.filter(
@@ -31,10 +31,10 @@ def get_archive_blockers(trainer):
         trainer=trainer, paid_status='pending',
     ).select_related('cycle').order_by('cycle__cycle_start')
 
-    # BatchPayout.recipient_name is free text, matched the same case-insensitive way
-    # BatchPayoutViewSet.get_queryset() already scopes a trainer to their own payouts.
-    pending_batch_payouts = BatchPayout.objects.filter(
-        recipient_name__iexact=trainer.name, paid_status='pending',
+    # Same disambiguation rule BatchPayoutViewSet.get_queryset() already uses to
+    # scope a trainer to their own payouts — see batch_payouts_for_trainer().
+    pending_batch_payouts = batch_payouts_for_trainer(
+        BatchPayout.objects.filter(paid_status='pending'), trainer,
     ).select_related('batch').order_by('batch__name')
 
     # "Active" per SubstituteAssignment's own docstring: today falls in [start_date,

@@ -213,8 +213,6 @@ export default function MarkAttendancePage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Mark Attendance</h1>
-
       <Card className="mb-8 max-w-xl">
         <form onSubmit={handleSubmit} className="space-y-3">
           <SearchableSelect

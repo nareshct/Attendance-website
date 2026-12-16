@@ -13,6 +13,7 @@ import { useApi } from '../../hooks/useApi'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate } from '../../utils/date'
+import { joinNameList } from '../../utils/nameList'
 import { DAY_OPTIONS, formatDays, formatTime } from '../../utils/schedule'
 
 const PAYMENT_TYPE_OPTIONS = [
@@ -32,12 +33,14 @@ export default function BatchDetailPage() {
   const [revenue, setRevenue] = useState(null)
   const [sessions, setSessions] = useState([])
   const [payouts, setPayouts] = useState([])
-  const [trainers, setTrainers] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const [showAddPayout, setShowAddPayout] = useState(false)
-  const [payoutForm, setPayoutForm] = useState({ recipient_name: '', amount: '' })
+  // recipientKey identifies who the payout is for, picked from this batch's own
+  // roster below (never an open search across every registered trainer) — a payout
+  // only ever goes to someone already listed as running this batch.
+  const [payoutForm, setPayoutForm] = useState({ recipientKey: '', amount: '' })
   const [addPayoutError, setAddPayoutError] = useState('')
   const [addingPayout, setAddingPayout] = useState(false)
 
@@ -45,6 +48,12 @@ export default function BatchDetailPage() {
   const [batchForm, setBatchForm] = useState(null)
   const [batchFormError, setBatchFormError] = useState('')
   const [savingBatch, setSavingBatch] = useState(false)
+  // 'existing' links a registered Trainer by id (see Batch.trainers / the Code
+  // Audit's batch-visibility finding — a name typed by hand can't disambiguate two
+  // trainers who share a name, only a real link can); 'new' is free text for anyone
+  // else helping run the batch, same as before.
+  const [trainerMode, setTrainerMode] = useState('existing')
+  const [trainerPick, setTrainerPick] = useState(null) // {id, name} from the picker
   const [trainerNameInput, setTrainerNameInput] = useState('')
 
   // name/phone here are never stored on the enrollment — they're just input for the
@@ -134,12 +143,11 @@ export default function BatchDetailPage() {
     loadRevenue().catch((err) => setError(err.message))
     loadSessions().catch((err) => setError(err.message))
     loadPayouts().catch((err) => setError(err.message))
-    // Only used as autocomplete suggestions below — a batch trainer isn't required to be
-    // a registered trainer, so this list doesn't restrict what can be typed/added.
-    api('/api/trainers/').then((t) => setTrainers(t.filter((x) => x.status === 'active'))).catch(() => {})
   }, [api, id, loadBatch, loadRevenue, loadSessions, loadPayouts])
 
   function openEditBatch() {
+    const names = batch.trainer_names_list
+    const linkedByName = new Map((batch.trainers_detail || []).map((t) => [t.name.toLowerCase(), t.id]))
     setBatchForm({
       name: batch.name,
       course: String(batch.course),
@@ -153,7 +161,7 @@ export default function BatchDetailPage() {
       class_time: (batch.class_time || '').slice(0, 5),
       class_days: (batch.class_days || '').split(',').filter(Boolean),
       meet_link: batch.meet_link || '',
-      trainerNames: (batch.trainer_names || '').split(',').map((n) => n.trim()).filter(Boolean),
+      trainerEntries: names.map((name) => ({ name, trainerId: linkedByName.get(name.toLowerCase()) ?? null })),
     })
     setBatchFormError('')
     setEditingBatch(true)
@@ -163,6 +171,7 @@ export default function BatchDetailPage() {
     setEditingBatch(false)
     setBatchForm(null)
     setBatchFormError('')
+    setTrainerPick(null)
     setTrainerNameInput('')
   }
 
@@ -173,15 +182,21 @@ export default function BatchDetailPage() {
     }))
   }
 
-  function addFormTrainerName() {
+  function addFormTrainerEntry() {
+    if (trainerMode === 'existing') {
+      if (!trainerPick || batchForm.trainerEntries.some((e) => e.trainerId === trainerPick.id)) return
+      setBatchForm((f) => ({ ...f, trainerEntries: [...f.trainerEntries, { name: trainerPick.name, trainerId: trainerPick.id }] }))
+      setTrainerPick(null)
+      return
+    }
     const name = trainerNameInput.trim()
-    if (!name || batchForm.trainerNames.includes(name)) return
-    setBatchForm((f) => ({ ...f, trainerNames: [...f.trainerNames, name] }))
+    if (!name || batchForm.trainerEntries.some((e) => e.name === name)) return
+    setBatchForm((f) => ({ ...f, trainerEntries: [...f.trainerEntries, { name, trainerId: null }] }))
     setTrainerNameInput('')
   }
 
-  function removeFormTrainerName(name) {
-    setBatchForm((f) => ({ ...f, trainerNames: f.trainerNames.filter((n) => n !== name) }))
+  function removeFormTrainerEntry(index) {
+    setBatchForm((f) => ({ ...f, trainerEntries: f.trainerEntries.filter((_, i) => i !== index) }))
   }
 
   async function handleSaveBatch(e) {
@@ -208,7 +223,8 @@ export default function BatchDetailPage() {
           class_time: batchForm.class_time,
           class_days: batchForm.class_days.join(','),
           meet_link: batchForm.meet_link,
-          trainer_names: batchForm.trainerNames.join(', '),
+          trainer_names: joinNameList(batchForm.trainerEntries.map((e) => e.name)),
+          trainers: batchForm.trainerEntries.filter((e) => e.trainerId).map((e) => e.trainerId),
         },
       })
       closeEditBatch()
@@ -559,14 +575,39 @@ export default function BatchDetailPage() {
     }
   }
 
+  function closeAddPayout() {
+    setShowAddPayout(false)
+    setPayoutForm({ recipientKey: '', amount: '' })
+  }
+
+  // Who a payout on this batch can go to — exactly its own trainer list (see
+  // Batch.trainers/trainer_names), never an open search across every registered
+  // trainer. Linked (an admin picked "existing trainer" when adding them to the
+  // batch) entries carry the real trainer id; everyone else is a free-text helper
+  // name with no id.
+  const batchRoster = (() => {
+    if (!batch) return []
+    const linkedNames = new Set((batch.trainers_detail || []).map((t) => t.name.toLowerCase()))
+    const linked = (batch.trainers_detail || []).map((t) => ({ key: `t-${t.id}`, name: t.name, trainerId: t.id }))
+    const freeText = batch.trainer_names_list
+      .filter((n) => !linkedNames.has(n.toLowerCase()))
+      .map((n) => ({ key: `n-${n}`, name: n, trainerId: null }))
+    return [...linked, ...freeText]
+  })()
+
   async function handleAddPayout(e) {
     e.preventDefault()
+    const recipient = batchRoster.find((r) => r.key === payoutForm.recipientKey)
+    if (!recipient) return
     setAddingPayout(true)
     setAddPayoutError('')
     try {
-      await api('/api/batch-payouts/', { method: 'POST', body: { batch: Number(id), ...payoutForm } })
-      setPayoutForm({ recipient_name: '', amount: '' })
-      setShowAddPayout(false)
+      const body = {
+        batch: Number(id), amount: payoutForm.amount, recipient_name: recipient.name,
+        ...(recipient.trainerId ? { recipient: recipient.trainerId } : {}),
+      }
+      await api('/api/batch-payouts/', { method: 'POST', body })
+      closeAddPayout()
       await Promise.all([loadPayouts(), loadRevenue()])
     } catch (err) {
       setAddPayoutError(err.message)
@@ -575,27 +616,27 @@ export default function BatchDetailPage() {
     }
   }
 
-  async function handleMarkPayoutPaid(payoutId) {
-    setBusy(true)
-    setError('')
-    try {
-      await api(`/api/batch-payouts/${payoutId}/mark_paid/`, { method: 'POST' })
-      await loadPayouts()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
+  // Neither action can be undone through the UI, so both go through a confirm step
+  // first — same as the individual-trainer payouts on PayoutsPage.jsx.
+  const [payoutActionTarget, setPayoutActionTarget] = useState(null) // { kind: 'pay' | 'cancel', payout }
+  const [payoutActionError, setPayoutActionError] = useState('')
+
+  function requestPayoutAction(kind, payout) {
+    setPayoutActionTarget({ kind, payout })
+    setPayoutActionError('')
   }
 
-  async function handleCancelPayout(payoutId) {
+  async function confirmPayoutAction() {
+    const target = payoutActionTarget
+    if (!target) return
     setBusy(true)
-    setError('')
+    setPayoutActionError('')
     try {
-      await api(`/api/batch-payouts/${payoutId}/cancel/`, { method: 'POST' })
+      await api(`/api/batch-payouts/${target.payout.id}/${target.kind === 'pay' ? 'mark_paid' : 'cancel'}/`, { method: 'POST' })
+      setPayoutActionTarget(null)
       await loadPayouts()
     } catch (err) {
-      setError(err.message)
+      setPayoutActionError(err.message)
     } finally {
       setBusy(false)
     }
@@ -649,7 +690,7 @@ export default function BatchDetailPage() {
           <div><dt className="text-text-secondary">Sessions logged</dt><dd>{batch.session_count}</dd></div>
           <div className="col-span-2">
             <dt className="text-text-secondary">Trainers</dt>
-            <dd>{batch.trainer_names ? batch.trainer_names.split(',').filter(Boolean).join(', ') : '—'}</dd>
+            <dd>{batch.trainer_names_list.length > 0 ? batch.trainer_names_list.join(', ') : '—'}</dd>
           </div>
         </dl>
         {batch.description && (
@@ -737,30 +778,56 @@ export default function BatchDetailPage() {
             </div>
             <div className="sm:col-span-2">
               <p className="text-sm text-text-secondary mb-1">
-                Trainers (optional — any name, not just registered trainers; any number, for split schedules or co-teaching)
+                Trainers (optional — any number, for split schedules or co-teaching)
               </p>
+              <div className="flex gap-4 mb-2 text-sm">
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" checked={trainerMode === 'existing'} onChange={() => setTrainerMode('existing')} />
+                  Existing trainer
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" checked={trainerMode === 'new'} onChange={() => setTrainerMode('new')} />
+                  New / helper
+                </label>
+              </div>
               <div className="flex gap-2 mb-2">
-                <input
-                  placeholder="Type a name and add…"
-                  value={trainerNameInput}
-                  onChange={(e) => setTrainerNameInput(e.target.value)}
-                  onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addFormTrainerName() } }}
-                  list="batch-trainer-suggestions-detail"
-                  className="input flex-1"
-                />
-                <datalist id="batch-trainer-suggestions-detail">
-                  {trainers.map((t) => <option key={t.id} value={t.name} />)}
-                </datalist>
-                <button type="button" onClick={addFormTrainerName} disabled={!trainerNameInput.trim()} className="text-sm font-medium text-primary hover:underline disabled:opacity-60 shrink-0 focus-ring">
+                {trainerMode === 'existing' ? (
+                  <div className="flex-1">
+                    <SearchableSelect
+                      placeholder="Search trainer…"
+                      value={trainerPick?.id ?? ''}
+                      selectedLabel={trainerPick?.name}
+                      onChange={(value, option) => setTrainerPick({ id: Number(value), name: option.label })}
+                      loadOptions={pickerSearch.trainers}
+                    />
+                  </div>
+                ) : (
+                  <input
+                    placeholder="Type a name and add…"
+                    value={trainerNameInput}
+                    onChange={(e) => setTrainerNameInput(e.target.value)}
+                    onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addFormTrainerEntry() } }}
+                    className="input flex-1"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={addFormTrainerEntry}
+                  disabled={trainerMode === 'existing' ? !trainerPick : !trainerNameInput.trim()}
+                  className="text-sm font-medium text-primary hover:underline disabled:opacity-60 shrink-0 focus-ring"
+                >
                   + Add
                 </button>
               </div>
-              {batchForm.trainerNames.length > 0 && (
+              {batchForm.trainerEntries.length > 0 && (
                 <ul className="space-y-1">
-                  {batchForm.trainerNames.map((name) => (
-                    <li key={name} className="flex items-center justify-between text-sm bg-surface-sunken rounded px-3 py-1.5">
-                      <span>{name}</span>
-                      <button type="button" onClick={() => removeFormTrainerName(name)} className="text-xs font-medium text-error hover:underline focus-ring">
+                  {batchForm.trainerEntries.map((entry, i) => (
+                    <li key={`${entry.trainerId ?? 'new'}-${entry.name}-${i}`} className="flex items-center justify-between text-sm bg-surface-sunken rounded px-3 py-1.5">
+                      <span>
+                        {entry.name}
+                        {entry.trainerId && <span className="ml-2 text-xs text-primary">linked</span>}
+                      </span>
+                      <button type="button" onClick={() => removeFormTrainerEntry(i)} className="text-xs font-medium text-error hover:underline focus-ring">
                         Remove
                       </button>
                     </li>
@@ -825,10 +892,10 @@ export default function BatchDetailPage() {
                     )}
                     {p.paid_status === 'pending' && (
                       <>
-                        <button disabled={busy} onClick={() => handleMarkPayoutPaid(p.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
+                        <button onClick={() => requestPayoutAction('pay', p)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
                           Mark paid
                         </button>
-                        <button disabled={busy} onClick={() => handleCancelPayout(p.id)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
+                        <button onClick={() => requestPayoutAction('cancel', p)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
                           Cancel
                         </button>
                       </>
@@ -843,19 +910,24 @@ export default function BatchDetailPage() {
         </Card>
       </div>
 
-      <Modal open={showAddPayout} onClose={() => setShowAddPayout(false)} title="Add a payout">
+      <Modal open={showAddPayout} onClose={closeAddPayout} title="Add a payout">
         <form onSubmit={handleAddPayout} className="space-y-3">
-          <input
-            required
-            placeholder="Recipient name"
-            value={payoutForm.recipient_name}
-            onChange={(e) => setPayoutForm({ ...payoutForm, recipient_name: e.target.value })}
-            list="batch-payout-suggestions"
-            className="input"
-          />
-          <datalist id="batch-payout-suggestions">
-            {(batch.trainer_names || '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => <option key={n} value={n} />)}
-          </datalist>
+          {batchRoster.length === 0 ? (
+            <p className="text-sm text-text-tertiary">
+              Add a trainer to this batch first (see "Edit batch" above) — a payout can only go to someone already
+              listed as running it.
+            </p>
+          ) : (
+            <select
+              required
+              value={payoutForm.recipientKey}
+              onChange={(e) => setPayoutForm({ ...payoutForm, recipientKey: e.target.value })}
+              className="input"
+            >
+              <option value="" disabled>Who is this payout for?</option>
+              {batchRoster.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
+            </select>
+          )}
           <input
             required
             type="number"
@@ -868,10 +940,10 @@ export default function BatchDetailPage() {
           />
           <Alert>{addPayoutError}</Alert>
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setShowAddPayout(false)}>
+            <Button type="button" variant="ghost" onClick={closeAddPayout}>
               Cancel
             </Button>
-            <Button type="submit" variant="success" disabled={addingPayout}>
+            <Button type="submit" variant="success" disabled={addingPayout || batchRoster.length === 0}>
               {addingPayout ? 'Adding…' : 'Add'}
             </Button>
           </div>
@@ -1431,6 +1503,25 @@ export default function BatchDetailPage() {
         busyLabel="Removing…"
         danger
         busy={busy}
+      />
+
+      <ConfirmDialog
+        open={payoutActionTarget != null}
+        onClose={() => { setPayoutActionTarget(null); setPayoutActionError('') }}
+        onConfirm={confirmPayoutAction}
+        title={payoutActionTarget?.kind === 'pay' ? 'Mark payout as paid' : 'Cancel payout'}
+        message={
+          payoutActionTarget
+            ? payoutActionTarget.kind === 'pay'
+              ? `Mark ${payoutActionTarget.payout.recipient_name}'s payout of ₹${payoutActionTarget.payout.amount} as paid? This can't be undone.`
+              : `Cancel ${payoutActionTarget.payout.recipient_name}'s payout of ₹${payoutActionTarget.payout.amount}? This can't be undone.`
+            : ''
+        }
+        confirmLabel={payoutActionTarget?.kind === 'pay' ? 'Mark as paid' : 'Cancel payout'}
+        busyLabel="Working…"
+        danger={payoutActionTarget?.kind === 'cancel'}
+        busy={busy}
+        error={payoutActionError}
       />
 
     </div>

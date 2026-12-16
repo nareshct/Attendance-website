@@ -7,6 +7,7 @@ import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 
 const EMPTY_FORM = { name: '', phone_number: '', place: '', username: '', password: '', default_rate_per_class: '' }
@@ -193,13 +194,13 @@ export default function TrainersPage() {
     }
   }
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Onboard trainer</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Trainers</h1>
-        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Onboard trainer</Button>
-      </div>
-
       <Alert className="mb-4">{error}</Alert>
 
       <Modal

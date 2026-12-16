@@ -29,6 +29,7 @@ from .serializers import (
 from .services import (
     all_batches_summary,
     batch_ids_for_trainer,
+    batch_payouts_for_trainer,
     batch_revenue_summary,
     build_export_workbook,
     build_import_template,
@@ -133,16 +134,16 @@ class BatchViewSet(ModelViewSet):
 
 
 class MyBatchesView(ListAPIView):
-    """Trainer-facing: batches where their name appears in the free-text trainer_names
-    list (see Batch's docstring — trainer_names isn't a relation to the Trainer table,
-    so this can't be a normal FK filter). Read-only; a trainer logs sessions and views
-    their own payouts for these batches through BatchSessionViewSet/BatchPayoutViewSet."""
+    """Trainer-facing: batches this trainer is on — see batch_ids_for_trainer() for
+    exactly what that means (an explicit Batch.trainers link, or an unambiguous
+    trainer_names match). Read-only; a trainer logs sessions and views their own
+    payouts for these batches through BatchSessionViewSet/BatchPayoutViewSet."""
 
     serializer_class = MyBatchSerializer
     permission_classes = [IsTrainer]
 
     def get_queryset(self):
-        ids = batch_ids_for_trainer(self.request.user.trainer.name)
+        ids = batch_ids_for_trainer(self.request.user.trainer)
         return Batch.objects.filter(id__in=ids).select_related('course').prefetch_related('payouts')
 
 
@@ -150,8 +151,9 @@ class BatchPayoutViewSet(ModelViewSet):
     """One agreed payout per person helping run a batch — see BatchPayout.
     Any number per batch, e.g. one per co-teaching trainer.
 
-    Trainers get read-only access, scoped to payouts addressed to them by name —
-    never another co-trainer's payout on the same batch."""
+    Trainers get read-only access, scoped to their own payouts — see
+    batch_payouts_for_trainer() — never another co-trainer's payout on the same
+    batch."""
 
     queryset = BatchPayout.objects.select_related('batch')
     serializer_class = BatchPayoutSerializer
@@ -168,7 +170,7 @@ class BatchPayoutViewSet(ModelViewSet):
         if batch_id:
             qs = qs.filter(batch_id=batch_id)
         if not self.request.user.is_staff:
-            qs = qs.filter(recipient_name__iexact=self.request.user.trainer.name)
+            qs = batch_payouts_for_trainer(qs, self.request.user.trainer)
         return qs
 
     def perform_create(self, serializer):
@@ -469,8 +471,8 @@ class BatchInstallmentViewSet(ModelViewSet):
 
 class BatchSessionViewSet(ModelViewSet):
     """Admins see/log sessions for any batch. A trainer can only see and log sessions
-    for batches where their name is listed in trainer_names (see batch_ids_for_trainer)
-    — not every batch in the system."""
+    for batches they're on (see batch_ids_for_trainer) — not every batch in the
+    system."""
 
     queryset = BatchSession.objects.select_related('batch')
     serializer_class = BatchSessionSerializer
@@ -482,7 +484,7 @@ class BatchSessionViewSet(ModelViewSet):
         if batch_id:
             qs = qs.filter(batch_id=batch_id)
         if not self.request.user.is_staff:
-            qs = qs.filter(batch_id__in=batch_ids_for_trainer(self.request.user.trainer.name))
+            qs = qs.filter(batch_id__in=batch_ids_for_trainer(self.request.user.trainer))
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -495,7 +497,7 @@ class BatchSessionViewSet(ModelViewSet):
         if batch.status in LOCKED_BATCH_STATUSES:
             return Response({'detail': batch_locked_detail(batch)}, status=status.HTTP_400_BAD_REQUEST)
         if not request.user.is_staff:
-            allowed_ids = batch_ids_for_trainer(request.user.trainer.name)
+            allowed_ids = batch_ids_for_trainer(request.user.trainer)
             if batch.id not in allowed_ids:
                 return Response(
                     {'detail': "You're not listed as a trainer on this batch."}, status=status.HTTP_403_FORBIDDEN,

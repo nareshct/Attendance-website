@@ -55,8 +55,6 @@ export default function CourseMaterialsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Course Materials</h1>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="mb-4 max-w-xs">

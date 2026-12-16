@@ -7,9 +7,11 @@ import { Card, StatCard } from '../../components/Card'
 import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate } from '../../utils/date'
+import { joinNameList } from '../../utils/nameList'
 import { DAY_OPTIONS, formatDays, formatTime } from '../../utils/schedule'
 
 const PAYMENT_TYPE_OPTIONS = [
@@ -22,14 +24,13 @@ const PAYMENT_TYPE_OPTIONS = [
 const EMPTY_FORM = {
   name: '', course: '', description: '', total_classes: 24, fee_per_student: '',
   payment_type: 'one_time', start_date: '', class_time: '', class_days: [],
-  meet_link: '', trainerNames: [],
+  meet_link: '', trainerEntries: [], // {name, trainerId: number|null}
 }
 
 export default function BatchesPage() {
   const api = useApi()
   const navigate = useNavigate()
   const pickerSearch = usePickerSearch()
-  const [trainers, setTrainers] = useState([])
   const [summary, setSummary] = useState(null)
   const [sourceBreakdown, setSourceBreakdown] = useState(null)
   const [showSourceBreakdown, setShowSourceBreakdown] = useState(false)
@@ -38,6 +39,12 @@ export default function BatchesPage() {
   const [statusTab, setStatusTab] = useState('ongoing')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
+  // 'existing' links a registered Trainer by id (see Batch.trainers / the Code Audit's
+  // batch-visibility finding — a name typed by hand can't disambiguate two trainers
+  // who share a name, only a real link can); 'new' is free text for anyone else
+  // helping run the batch, same as before.
+  const [trainerMode, setTrainerMode] = useState('existing')
+  const [trainerPick, setTrainerPick] = useState(null) // {id, name} from the picker
   const [trainerNameInput, setTrainerNameInput] = useState('')
   const [error, setError] = useState('')
   // Separate from `error` (page banner: list/summary load failures) so the "New batch"
@@ -68,9 +75,6 @@ export default function BatchesPage() {
 
   useEffect(() => {
     loadSummary().catch((err) => setError(err.message))
-    // Only used as autocomplete suggestions below — a batch trainer isn't required to be
-    // a registered trainer, so this list doesn't restrict what can be typed/added.
-    api('/api/trainers/').then((t) => setTrainers(t.filter((x) => x.status === 'active'))).catch(() => {})
   }, [api, loadSummary])
 
   function loadSourceBreakdown() {
@@ -79,15 +83,21 @@ export default function BatchesPage() {
     api('/api/batches/source_breakdown/').then(setSourceBreakdown).catch((err) => setError(err.message))
   }
 
-  function addTrainerName() {
+  function addTrainerEntry() {
+    if (trainerMode === 'existing') {
+      if (!trainerPick || form.trainerEntries.some((e) => e.trainerId === trainerPick.id)) return
+      setForm((f) => ({ ...f, trainerEntries: [...f.trainerEntries, { name: trainerPick.name, trainerId: trainerPick.id }] }))
+      setTrainerPick(null)
+      return
+    }
     const name = trainerNameInput.trim()
-    if (!name || form.trainerNames.includes(name)) return
-    setForm((f) => ({ ...f, trainerNames: [...f.trainerNames, name] }))
+    if (!name || form.trainerEntries.some((e) => e.name === name)) return
+    setForm((f) => ({ ...f, trainerEntries: [...f.trainerEntries, { name, trainerId: null }] }))
     setTrainerNameInput('')
   }
 
-  function removeTrainerName(name) {
-    setForm((f) => ({ ...f, trainerNames: f.trainerNames.filter((n) => n !== name) }))
+  function removeTrainerEntry(index) {
+    setForm((f) => ({ ...f, trainerEntries: f.trainerEntries.filter((_, i) => i !== index) }))
   }
 
   function toggleDay(code) {
@@ -123,10 +133,13 @@ export default function BatchesPage() {
           class_time: form.class_time,
           class_days: form.class_days.join(','),
           meet_link: form.meet_link,
-          trainer_names: form.trainerNames.join(', '),
+          trainer_names: joinNameList(form.trainerEntries.map((e) => e.name)),
+          trainers: form.trainerEntries.filter((e) => e.trainerId).map((e) => e.trainerId),
         },
       })
       setForm(EMPTY_FORM)
+      setTrainerPick(null)
+      setTrainerNameInput('')
       setShowForm(false)
       await reloadBatches()
       await loadSummary()
@@ -137,15 +150,16 @@ export default function BatchesPage() {
     }
   }
 
+  useHeaderActions(
+    <>
+      <Button variant="secondary" onClick={loadSourceBreakdown}>Revenue by source</Button>
+      <Button onClick={() => { setShowForm(true); setFormError('') }}>+ New batch</Button>
+    </>,
+    [sourceBreakdown],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Batches</h1>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={loadSourceBreakdown}>Revenue by source</Button>
-          <Button onClick={() => { setShowForm(true); setFormError('') }}>+ New batch</Button>
-        </div>
-      </div>
 
       <Modal open={showSourceBreakdown} onClose={() => setShowSourceBreakdown(false)} title="Revenue by source" maxWidthClass="max-w-2xl">
         <p className="text-xs text-text-tertiary mb-3">
@@ -223,30 +237,56 @@ export default function BatchesPage() {
           </div>
           <div className="sm:col-span-2">
             <p className="text-sm text-text-secondary mb-1">
-              Trainers (optional — any name, not just registered trainers; any number, for split schedules or co-teaching)
+              Trainers (optional — any number, for split schedules or co-teaching)
             </p>
+            <div className="flex gap-4 mb-2 text-sm">
+              <label className="flex items-center gap-1.5">
+                <input type="radio" checked={trainerMode === 'existing'} onChange={() => setTrainerMode('existing')} />
+                Existing trainer
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" checked={trainerMode === 'new'} onChange={() => setTrainerMode('new')} />
+                New / helper
+              </label>
+            </div>
             <div className="flex gap-2 mb-2">
-              <input
-                placeholder="Type a name and add…"
-                value={trainerNameInput}
-                onChange={(e) => setTrainerNameInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTrainerName() } }}
-                list="batch-trainer-suggestions"
-                className="input flex-1"
-              />
-              <datalist id="batch-trainer-suggestions">
-                {trainers.map((t) => <option key={t.id} value={t.name} />)}
-              </datalist>
-              <button type="button" onClick={addTrainerName} disabled={!trainerNameInput.trim()} className="text-sm font-medium text-primary hover:underline disabled:opacity-60 shrink-0 focus-ring">
+              {trainerMode === 'existing' ? (
+                <div className="flex-1">
+                  <SearchableSelect
+                    placeholder="Search trainer…"
+                    value={trainerPick?.id ?? ''}
+                    selectedLabel={trainerPick?.name}
+                    onChange={(value, option) => setTrainerPick({ id: Number(value), name: option.label })}
+                    loadOptions={pickerSearch.trainers}
+                  />
+                </div>
+              ) : (
+                <input
+                  placeholder="Type a name and add…"
+                  value={trainerNameInput}
+                  onChange={(e) => setTrainerNameInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTrainerEntry() } }}
+                  className="input flex-1"
+                />
+              )}
+              <button
+                type="button"
+                onClick={addTrainerEntry}
+                disabled={trainerMode === 'existing' ? !trainerPick : !trainerNameInput.trim()}
+                className="text-sm font-medium text-primary hover:underline disabled:opacity-60 shrink-0 focus-ring"
+              >
                 + Add
               </button>
             </div>
-            {form.trainerNames.length > 0 && (
+            {form.trainerEntries.length > 0 && (
               <ul className="space-y-1">
-                {form.trainerNames.map((name) => (
-                  <li key={name} className="flex items-center justify-between text-sm bg-surface-sunken rounded px-3 py-1.5">
-                    <span>{name}</span>
-                    <button type="button" onClick={() => removeTrainerName(name)} className="text-xs font-medium text-error hover:underline focus-ring">
+                {form.trainerEntries.map((entry, i) => (
+                  <li key={`${entry.trainerId ?? 'new'}-${entry.name}-${i}`} className="flex items-center justify-between text-sm bg-surface-sunken rounded px-3 py-1.5">
+                    <span>
+                      {entry.name}
+                      {entry.trainerId && <span className="ml-2 text-xs text-primary">linked</span>}
+                    </span>
+                    <button type="button" onClick={() => removeTrainerEntry(i)} className="text-xs font-medium text-error hover:underline focus-ring">
                       Remove
                     </button>
                   </li>
@@ -321,7 +361,7 @@ export default function BatchesPage() {
                   {formatDays(b.class_days)}{b.class_time && ` · ${formatTime(b.class_time)}`}
                 </td>
                 <td className="table-cell text-text-secondary">
-                  {b.trainer_names ? b.trainer_names.split(',').filter(Boolean).join(', ') : '—'}
+                  {b.trainer_names_list.length > 0 ? b.trainer_names_list.join(', ') : '—'}
                 </td>
                 <td className="table-cell tabular-nums">₹{b.fee_per_student}</td>
                 <td className="table-cell tabular-nums">{b.enrolled_count}</td>

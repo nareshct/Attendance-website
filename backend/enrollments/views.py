@@ -17,6 +17,7 @@ from rest_framework.viewsets import ModelViewSet
 
 from audit.services import log_action
 from config.permissions import IsAdmin, IsAdminOrTrainer, IsClient, IsTrainer
+from notifications.services import notify, notify_admins
 from trainers.models import Trainer
 
 from .certificate_pdf import render_certificate_pdf
@@ -28,6 +29,7 @@ from .services import (
     edit_resume_date as edit_resume_date_service,
     find_availability_conflict,
     find_schedule_conflict,
+    notify_new_enrollment,
     pause_enrollment,
     resume_enrollment,
     schedule_conflict_message,
@@ -69,6 +71,28 @@ class EnrollmentViewSet(ModelViewSet):
             qs = qs.filter(student__client_id=client_id)
         return qs
 
+    def perform_create(self, serializer):
+        enrollment = serializer.save()
+        notify_new_enrollment(enrollment)
+
+    def perform_update(self, serializer):
+        # Captured before serializer.save() mutates this same instance in place —
+        # see EnrollmentSerializer.update(), which sets attrs on `instance` then
+        # calls instance.save(), so these three reads are the pre-edit values.
+        instance = serializer.instance
+        old_schedule = (instance.class_time, instance.class_days, dict(instance.day_time_overrides))
+
+        enrollment = serializer.save()
+
+        new_schedule = (enrollment.class_time, enrollment.class_days, dict(enrollment.day_time_overrides))
+        if new_schedule != old_schedule:
+            notify(
+                enrollment.trainer.user, 'schedule_change',
+                f'Schedule changed: {enrollment.student.name} — {enrollment.course.name}',
+                body=f'{enrollment.class_days} at {enrollment.class_time}',
+                link='/trainer/my-batches',
+            )
+
     @action(detail=True, methods=['post'])
     def transfer(self, request, pk=None):
         """Reassign an ongoing enrollment to a different trainer, going forward.
@@ -101,6 +125,23 @@ class EnrollmentViewSet(ModelViewSet):
             # first's transaction finishes, then sees the freshly created conflict.
             Trainer.objects.select_for_update().get(pk=trainer.id)
 
+            # Also re-fetch and lock the enrollment itself — without this, two
+            # concurrent transfer() calls on the SAME enrollment (targeting two
+            # different new trainers) each lock a different trainer row, so neither
+            # blocks the other: both pass the status/conflict checks and both save,
+            # with the second write silently winning and no error to either caller.
+            enrollment = Enrollment.objects.select_related('student', 'course', 'trainer').select_for_update().get(
+                pk=enrollment.pk
+            )
+            if enrollment.status != 'ongoing':
+                return Response(
+                    {'detail': 'Only ongoing enrollments can be transferred.'}, status=status.HTTP_400_BAD_REQUEST
+                )
+            if trainer.id == enrollment.trainer_id:
+                return Response(
+                    {'detail': 'Student is already assigned to this trainer.'}, status=status.HTTP_400_BAD_REQUEST
+                )
+
             availability_conflict = find_availability_conflict(
                 trainer, enrollment.class_days, enrollment.class_time, enrollment.day_time_overrides,
             )
@@ -120,7 +161,8 @@ class EnrollmentViewSet(ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            previous_trainer_name = enrollment.trainer.name
+            previous_trainer = enrollment.trainer
+            previous_trainer_name = previous_trainer.name
             # trainer_rate_per_class is snapshotted from whichever trainer was assigned
             # at enrollment-creation time (see EnrollmentSerializer.create()) and from
             # then on always wins over the live trainer rate for every attendance row on
@@ -140,6 +182,15 @@ class EnrollmentViewSet(ModelViewSet):
                 request.user, 'enrollment_transfer',
                 f'{enrollment.student.name} — {enrollment.course.name}',
                 f'{previous_trainer_name} → {trainer.name}{rate_note}',
+            )
+            detail = f'{enrollment.student.name} — {enrollment.course.name}'
+            notify(
+                previous_trainer.user, 'enrollment_transferred',
+                f'Transferred away from you: {detail}', body=f'Now with {trainer.name}.',
+            )
+            notify(
+                trainer.user, 'new_enrollment', f'New enrollment: {detail}',
+                body=f'Transferred from {previous_trainer_name}.', link='/trainer/my-batches',
             )
         return Response(self.get_serializer(enrollment).data)
 
@@ -194,6 +245,8 @@ class EnrollmentViewSet(ModelViewSet):
                     detail += f' — {cancelled} pending installment(s) cancelled'
 
         log_action(request.user, 'enrollment_withdraw', detail, refund_note)
+        notify(enrollment.trainer.user, 'enrollment_withdrawn', f'Withdrawn: {detail}', link='/trainer/my-batches')
+        notify_admins('enrollment_withdrawn', f'Withdrawn: {detail}', link='/admin/enrollments')
         return Response(self.get_serializer(enrollment).data)
 
     @action(detail=True, methods=['post'])
@@ -265,16 +318,37 @@ class EnrollmentViewSet(ModelViewSet):
         if blocker:
             return Response({'detail': blocker}, status=status.HTTP_400_BAD_REQUEST)
 
-        start_date = request.data.get('start_date')
-        end_date = request.data.get('end_date')
-        if not start_date or not end_date:
-            return Response({'detail': 'start_date and end_date are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Parsed as real dates, not compared as strings — every other date field in
+        # this file goes through parse_date() (see pause()/resume()/edit_resume_date()
+        # below); a raw string comparison here only happens to work for well-formed,
+        # zero-padded YYYY-MM-DD input, and an unparseable value would otherwise reach
+        # SubstituteAssignment.objects.create() below and raise an unhandled 500
+        # instead of the clean 400 every other bad-input path in this file returns.
+        start_date = parse_date(request.data.get('start_date') or '')
+        end_date = parse_date(request.data.get('end_date') or '')
+        if start_date is None or end_date is None:
+            return Response({'detail': 'A valid start_date and end_date are required.'}, status=status.HTTP_400_BAD_REQUEST)
         if end_date < start_date:
             return Response({'detail': 'end_date cannot be before start_date.'}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             # See the matching lock in transfer() above — same race, same fix.
             Trainer.objects.select_for_update().get(pk=substitute.id)
+
+            # Also re-fetch and lock the enrollment itself — see transfer()'s matching
+            # comment for the race this closes (two concurrent assign_substitute calls
+            # on the same enrollment, each locking a different substitute's row).
+            enrollment = Enrollment.objects.select_related('student', 'course', 'trainer').select_for_update().get(
+                pk=enrollment.pk
+            )
+            if enrollment.status != 'ongoing':
+                return Response(
+                    {'detail': 'Only ongoing enrollments can have a substitute assigned.'}, status=status.HTTP_400_BAD_REQUEST
+                )
+            if substitute.id == enrollment.trainer_id:
+                return Response(
+                    {'detail': 'This trainer already teaches this enrollment.'}, status=status.HTTP_400_BAD_REQUEST
+                )
 
             availability_conflict = find_availability_conflict(
                 substitute, enrollment.class_days, enrollment.class_time, enrollment.day_time_overrides,
@@ -304,6 +378,11 @@ class EnrollmentViewSet(ModelViewSet):
                 request.user, 'substitute_assign',
                 f'{enrollment.student.name} — {enrollment.course.name}',
                 f'{substitute.name} covering {start_date} to {end_date}',
+            )
+            notify(
+                substitute.user, 'substitute_assigned',
+                f'Covering {enrollment.student.name} — {enrollment.course.name}',
+                body=f'{start_date} to {end_date}.', link='/trainer/my-batches',
             )
         return Response(SubstituteAssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
 

@@ -40,8 +40,6 @@ export default function ClientEnrollmentsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Enrollments</h1>
-
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <input
           placeholder="Search by student or course…"

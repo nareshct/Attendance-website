@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useApi } from '../../hooks/useApi'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { formatDate, formatDateTime } from '../../utils/date'
@@ -33,27 +34,28 @@ export default function AttendanceRequestsPage() {
     loadReviewed().catch((err) => setError(err.message))
   }, [loadPending, loadReviewed])
 
-  async function handleApprove(id) {
-    setBusyId(id)
-    setError('')
-    try {
-      await api(`/api/attendance-requests/${id}/approve/`, { method: 'POST' })
-      await Promise.all([loadPending(), loadReviewed()])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusyId(null)
-    }
+  // Approving marks real attendance (and can trigger billing/payout effects); denying
+  // is final too — neither is reversible through the UI, so both go through a confirm
+  // step first, same as every other irreversible action in the app.
+  const [reviewTarget, setReviewTarget] = useState(null) // { kind: 'approve' | 'deny', request }
+  const [reviewError, setReviewError] = useState('')
+
+  function requestReview(kind, request) {
+    setReviewTarget({ kind, request })
+    setReviewError('')
   }
 
-  async function handleDeny(id) {
-    setBusyId(id)
-    setError('')
+  async function confirmReview() {
+    const target = reviewTarget
+    if (!target) return
+    setBusyId(target.request.id)
+    setReviewError('')
     try {
-      await api(`/api/attendance-requests/${id}/deny/`, { method: 'POST' })
+      await api(`/api/attendance-requests/${target.request.id}/${target.kind === 'approve' ? 'approve' : 'deny'}/`, { method: 'POST' })
+      setReviewTarget(null)
       await Promise.all([loadPending(), loadReviewed()])
     } catch (err) {
-      setError(err.message)
+      setReviewError(err.message)
     } finally {
       setBusyId(null)
     }
@@ -70,8 +72,6 @@ export default function AttendanceRequestsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Attendance Requests</h1>
-
       <Alert className="mb-4">{error}</Alert>
 
       <h2 className="text-lg font-semibold text-navy mb-3">Pending</h2>
@@ -112,14 +112,14 @@ export default function AttendanceRequestsPage() {
                 <td className="table-cell whitespace-nowrap space-x-3">
                   <button
                     disabled={busyId === r.id}
-                    onClick={() => handleApprove(r.id)}
+                    onClick={() => requestReview('approve', r)}
                     className="text-xs font-medium text-success hover:underline disabled:opacity-60 focus-ring"
                   >
                     Approve
                   </button>
                   <button
                     disabled={busyId === r.id}
-                    onClick={() => handleDeny(r.id)}
+                    onClick={() => requestReview('deny', r)}
                     className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring"
                   >
                     Deny
@@ -197,6 +197,23 @@ export default function AttendanceRequestsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={reviewTarget != null}
+        onClose={() => { setReviewTarget(null); setReviewError('') }}
+        onConfirm={confirmReview}
+        title={reviewTarget?.kind === 'approve' ? 'Approve attendance request' : 'Deny attendance request'}
+        message={
+          reviewTarget
+            ? `${reviewTarget.kind === 'approve' ? 'Approve' : 'Deny'} ${reviewTarget.request.trainer_name}'s request for ${reviewTarget.request.student_name} (${reviewTarget.request.course_name}, ${formatDate(reviewTarget.request.date)})? This can't be undone.`
+            : ''
+        }
+        confirmLabel={reviewTarget?.kind === 'approve' ? 'Approve' : 'Deny'}
+        busyLabel="Working…"
+        danger={reviewTarget?.kind === 'deny'}
+        busy={reviewTarget != null && busyId === reviewTarget.request.id}
+        error={reviewError}
+      />
     </div>
   )
 }

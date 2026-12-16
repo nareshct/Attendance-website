@@ -56,7 +56,7 @@ export default function LoginPage() {
 
   if (showForgot) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-navy px-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#0f172a] px-4">
         <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-8">
           <h1 className="text-2xl font-semibold text-navy mb-1">Reset your password</h1>
           <p className="text-sm text-text-secondary mb-6">

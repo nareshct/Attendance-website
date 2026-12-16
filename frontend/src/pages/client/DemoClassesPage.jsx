@@ -42,8 +42,6 @@ export default function ClientDemoClassesPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Demo Classes</h1>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

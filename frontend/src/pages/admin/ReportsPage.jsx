@@ -52,7 +52,6 @@ export default function ReportsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-2">Reports</h1>
       <p className="text-sm text-gray-500 mb-6">Export CSV reports for payouts, attendance, or a B2B client.</p>
 
       <Alert className="mb-4">{error}</Alert>

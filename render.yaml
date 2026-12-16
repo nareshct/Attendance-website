@@ -15,7 +15,7 @@ services:
         value: "False"
       # Set these in the Render dashboard after the first deploy (values depend on
       # your Neon connection string and chosen domains) — see backend/README-DEPLOY.md.
-      - key: DATABASE_URL
+      - key: DATABASE_URL 
         sync: false
       - key: ALLOWED_HOSTS
         sync: false

@@ -67,7 +67,7 @@ export function Modal({ open, onClose, title, children, maxWidthClass = 'max-w-l
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-      <div className="fixed inset-0 bg-navy/50" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
       <div
         ref={panelRef}
         role="dialog"

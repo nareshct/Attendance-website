@@ -129,7 +129,6 @@ export default function TrainerBatchesPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">My Batches</h1>
       <p className="text-sm text-text-secondary mb-6">
         Group classes you're listed as a trainer on — log a session after each class and check your payout status.
       </p>

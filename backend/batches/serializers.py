@@ -1,6 +1,9 @@
 from rest_framework import serializers
 
+from trainers.models import Trainer
+
 from .models import Batch, BatchEnrollment, BatchInstallment, BatchPayout, BatchSession
+from .services import join_name_list, parse_name_list, payout_matches_trainer
 
 
 class BatchInstallmentSerializer(serializers.ModelSerializer):
@@ -21,8 +24,9 @@ class BatchInstallmentSerializer(serializers.ModelSerializer):
 class BatchPayoutSerializer(serializers.ModelSerializer):
     class Meta:
         model = BatchPayout
-        fields = ['id', 'batch', 'recipient_name', 'amount', 'paid_status', 'paid_date', 'created_at']
+        fields = ['id', 'batch', 'recipient_name', 'recipient', 'amount', 'paid_status', 'paid_date', 'created_at']
         read_only_fields = ['paid_status', 'paid_date', 'created_at']
+        extra_kwargs = {'recipient': {'required': False, 'allow_null': True}}
 
 
 class BatchEnrollmentSerializer(serializers.ModelSerializer):
@@ -81,22 +85,41 @@ class BatchSessionSerializer(serializers.ModelSerializer):
         return data
 
 
+class LinkedTrainerSerializer(serializers.ModelSerializer):
+    """Just enough to let the batch form show which trainer_names entries are
+    explicitly linked (see Batch.trainers) when an existing batch is reopened for
+    editing — not a general-purpose Trainer serializer."""
+
+    class Meta:
+        model = Trainer
+        fields = ['id', 'name']
+
+
 class BatchSerializer(serializers.ModelSerializer):
     course_name = serializers.CharField(source='course.name', read_only=True)
     payment_type_display = serializers.CharField(source='get_payment_type_display', read_only=True)
     enrolled_count = serializers.IntegerField(source='batch_enrollments.count', read_only=True)
     session_count = serializers.IntegerField(source='sessions.count', read_only=True)
     payouts = BatchPayoutSerializer(many=True, read_only=True)
+    trainers_detail = LinkedTrainerSerializer(source='trainers', many=True, read_only=True)
+    # trainer_names is stored as a single comma-quoted string (see join_name_list()) so
+    # a name containing a literal comma survives round-trips — this is the parsed list,
+    # for callers that just want the individual names without re-implementing that
+    # parsing themselves.
+    trainer_names_list = serializers.SerializerMethodField()
 
     class Meta:
         model = Batch
         fields = [
-            'id', 'name', 'course', 'course_name', 'trainer_names', 'description', 'total_classes',
+            'id', 'name', 'course', 'course_name', 'trainer_names', 'trainer_names_list',
+            'trainers', 'trainers_detail',
+            'description', 'total_classes',
             'fee_per_student', 'payment_type', 'payment_type_display', 'start_date',
             'class_time', 'class_days', 'meet_link', 'status', 'accepting_enrollments',
             'payouts', 'enrolled_count', 'session_count', 'created_at',
         ]
         read_only_fields = ['created_at']
+        extra_kwargs = {'trainers': {'required': False}}
 
     def validate(self, data):
         # Existing enrollments' installments are only ever built once, at signup time
@@ -115,11 +138,13 @@ class BatchSerializer(serializers.ModelSerializer):
                 )
         return data
 
+    def get_trainer_names_list(self, obj):
+        return parse_name_list(obj.trainer_names)
+
     def validate_trainer_names(self, value):
         if not value:
             return value
-        names = [n.strip() for n in value.split(',') if n.strip()]
-        return ','.join(names)
+        return join_name_list(parse_name_list(value))
 
     def validate_class_days(self, value):
         if not value:
@@ -138,15 +163,15 @@ class MyBatchSerializer(BatchSerializer):
     The base `payouts` field lists every payout on a batch — every co-trainer's agreed
     amount for co-taught batches — which would leak other trainers' pay to whoever's
     just viewing their own batches. Scoped here to the requesting trainer's own
-    payout(s) on each batch, matching the case-insensitive name match
-    BatchPayoutViewSet already uses to scope trainer access.
+    payout(s) on each batch, matching the same rule BatchPayoutViewSet uses to scope
+    trainer access — see batches.services.payout_matches_trainer().
     """
 
     payouts = serializers.SerializerMethodField()
 
     def get_payouts(self, obj):
-        trainer_name = self.context['request'].user.trainer.name.lower()
+        trainer = self.context['request'].user.trainer
         # obj.payouts is prefetched by MyBatchesView.get_queryset() — filtering the
         # already-fetched list in Python avoids a query per batch.
-        own_payouts = [p for p in obj.payouts.all() if p.recipient_name.lower() == trainer_name]
+        own_payouts = [p for p in obj.payouts.all() if payout_matches_trainer(p, trainer)]
         return BatchPayoutSerializer(own_payouts, many=True).data

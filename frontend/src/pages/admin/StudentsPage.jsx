@@ -8,6 +8,7 @@ import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 
@@ -293,12 +294,13 @@ export default function StudentsPage() {
     }
   }
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add student</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Students</h1>
-        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add student</Button>
-      </div>
 
       <Alert className="mb-4">{error}</Alert>
 

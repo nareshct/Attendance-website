@@ -26,8 +26,6 @@ export default function MyStudentsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">My Students</h1>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="flex items-center justify-between gap-3 mb-4">

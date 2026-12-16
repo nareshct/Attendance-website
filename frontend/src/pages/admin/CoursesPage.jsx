@@ -4,6 +4,7 @@ import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Modal } from '../../components/Modal'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 
 const EMPTY_FORM = { name: '', total_classes: 24, rate_per_class: '' }
 
@@ -80,12 +81,13 @@ export default function CoursesPage() {
     }
   }
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add course</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Courses</h1>
-        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add course</Button>
-      </div>
 
       <Alert className="mb-4">{error}</Alert>
 

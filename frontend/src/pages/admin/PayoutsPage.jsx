@@ -7,6 +7,7 @@ import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useAuth } from '../../hooks/useAuth'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { formatDate, formatDateRange } from '../../utils/date'
 
@@ -115,27 +116,28 @@ export default function PayoutsPage() {
     }
   }
 
-  async function handleMarkPaid(payoutId) {
-    setBusy(true)
-    setError('')
-    try {
-      await api(`/api/payouts/${payoutId}/mark_paid/`, { method: 'POST' })
-      await loadAll()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
+  // Neither action can be undone through the UI, so both go through a confirm
+  // step first — same as every other irreversible action on this page (close,
+  // reopen) and in the app (delete attendance, delete course material, withdraw).
+  const [payoutActionTarget, setPayoutActionTarget] = useState(null) // { kind: 'pay' | 'cancel', payoutId, trainerName }
+  const [payoutActionError, setPayoutActionError] = useState('')
+
+  function requestPayoutAction(kind, payoutId, trainerName) {
+    setPayoutActionTarget({ kind, payoutId, trainerName })
+    setPayoutActionError('')
   }
 
-  async function handleCancelPayout(payoutId) {
+  async function confirmPayoutAction() {
+    const target = payoutActionTarget
+    if (!target) return
     setBusy(true)
-    setError('')
+    setPayoutActionError('')
     try {
-      await api(`/api/payouts/${payoutId}/cancel/`, { method: 'POST' })
+      await api(`/api/payouts/${target.payoutId}/${target.kind === 'pay' ? 'mark_paid' : 'cancel'}/`, { method: 'POST' })
+      setPayoutActionTarget(null)
       await loadAll()
     } catch (err) {
-      setError(err.message)
+      setPayoutActionError(err.message)
     } finally {
       setBusy(false)
     }
@@ -173,13 +175,13 @@ export default function PayoutsPage() {
     }
   }
 
+  useHeaderActions(
+    <Button disabled={busy} onClick={handleGenerateCurrent}>Generate current cycle</Button>,
+    [busy],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Payouts</h1>
-        <Button disabled={busy} onClick={handleGenerateCurrent}>Generate current cycle</Button>
-      </div>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="flex items-center justify-between mb-3">
@@ -191,11 +193,19 @@ export default function PayoutsPage() {
 
       {cycles.map((c) => {
         const isOpen = c.status === 'open'
-        const cyclePayouts = isOpen ? (currentPayouts[c.id] || []) : payouts.filter((p) => p.cycle === c.id)
+        // Pending (not yet paid) trainers first, A-Z, then everyone else (paid/cancelled),
+        // also A-Z — an open cycle's preview rows have no paid_status yet, so they just
+        // fall into one alphabetical group, same as the backend already orders them.
+        const cyclePayouts = (isOpen ? (currentPayouts[c.id] || []) : payouts.filter((p) => p.cycle === c.id))
+          .slice()
+          .sort((a, b) => {
+            const rank = (p) => (p.paid_status === 'pending' ? 0 : 1)
+            return rank(a) - rank(b) || a.trainer_name.localeCompare(b.trainer_name)
+          })
         const hasPendingAction = !isOpen && cyclePayouts.some((p) => p.paid_status === 'pending')
         const columnCount = hasPendingAction ? 6 : 5
         return (
-          <Card key={c.id} className="p-0 overflow-hidden mb-6">
+          <Card key={c.id} className="p-0 overflow-x-auto mb-6">
             <div className="flex items-center justify-between px-4 py-3 bg-surface-sunken border-b border-gray-100">
               <div className="flex items-center gap-3">
                 <span className="font-medium text-navy">{formatDateRange(c.cycle_start, c.cycle_end)}</span>
@@ -256,10 +266,10 @@ export default function PayoutsPage() {
                           <td className="table-cell">
                             {p.paid_status === 'pending' && (
                               <div className="flex items-center justify-center gap-3">
-                                <button disabled={busy} onClick={() => handleMarkPaid(p.id)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
+                                <button onClick={() => requestPayoutAction('pay', p.id, p.trainer_name)} className="text-xs font-medium text-primary hover:underline disabled:opacity-60 focus-ring">
                                   Mark as paid
                                 </button>
-                                <button disabled={busy} onClick={() => handleCancelPayout(p.id)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
+                                <button onClick={() => requestPayoutAction('cancel', p.id, p.trainer_name)} className="text-xs font-medium text-error hover:underline disabled:opacity-60 focus-ring">
                                   Cancel
                                 </button>
                               </div>
@@ -380,6 +390,25 @@ export default function PayoutsPage() {
         busyLabel="Reopening…"
         busy={reopening}
         error={reopenError}
+      />
+
+      <ConfirmDialog
+        open={payoutActionTarget != null}
+        onClose={() => { setPayoutActionTarget(null); setPayoutActionError('') }}
+        onConfirm={confirmPayoutAction}
+        title={payoutActionTarget?.kind === 'pay' ? 'Mark payout as paid' : 'Cancel payout'}
+        message={
+          payoutActionTarget
+            ? payoutActionTarget.kind === 'pay'
+              ? `Mark ${payoutActionTarget.trainerName}'s payout as paid? This can't be undone.`
+              : `Cancel ${payoutActionTarget.trainerName}'s payout? This can't be undone.`
+            : ''
+        }
+        confirmLabel={payoutActionTarget?.kind === 'pay' ? 'Mark as paid' : 'Cancel payout'}
+        busyLabel="Working…"
+        danger={payoutActionTarget?.kind === 'cancel'}
+        busy={busy}
+        error={payoutActionError}
       />
     </div>
   )

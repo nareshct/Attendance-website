@@ -8,6 +8,8 @@ from rest_framework.viewsets import ModelViewSet
 from audit.services import log_action
 from config.permissions import IsAdmin, IsAdminOrTrainer, IsClient
 from enrollments.serializers import EnrollmentSerializer
+from enrollments.services import notify_new_enrollment
+from notifications.services import notify
 
 from .models import DemoClass
 from .serializers import DemoClassSerializer
@@ -33,7 +35,20 @@ class DemoClassViewSet(ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        demo = serializer.save(created_by=self.request.user)
+        notify(
+            demo.trainer.user, 'demo_class_assigned',
+            f'Demo class: {demo.student.name} — {demo.course.name}',
+            body=f'{demo.date} at {demo.time}.', link='/trainer/demo-classes',
+        )
+        # B2C students have no client at all (Student.client is null) — only a B2B
+        # student's client, if they have portal access set up, gets notified.
+        if demo.student.client_id and demo.student.client.user_id:
+            notify(
+                demo.student.client.user, 'demo_class_scheduled',
+                f'Demo class scheduled: {demo.student.name} — {demo.course.name}',
+                body=f'{demo.date} at {demo.time} with {demo.trainer.name}.', link='/client/demo-classes',
+            )
 
     def destroy(self, request, *args, **kwargs):
         if self.get_object().status == 'enrolled':
@@ -92,6 +107,7 @@ class DemoClassViewSet(ModelViewSet):
                 request.user, 'demo_class_enroll',
                 f'{demo.student.name} — {demo.course.name}', f'batch {enrollment.batch_number}',
             )
+        notify_new_enrollment(enrollment)
         return Response(EnrollmentSerializer(enrollment).data, status=status.HTTP_201_CREATED)
 
 

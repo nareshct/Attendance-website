@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -18,7 +20,9 @@ from audit.services import log_action
 from .authentication import AuthTokenAuthentication
 from .models import AuthToken
 from .permissions import IsAdmin
-from .throttling import LoginRateThrottle, PasswordResetRateThrottle
+from .throttling import ChangePasswordRateThrottle, LoginRateThrottle, PasswordResetRateThrottle
+
+logger = logging.getLogger(__name__)
 
 
 def resolve_identity(user):
@@ -81,6 +85,7 @@ class LogoutView(APIView):
 class ChangePasswordView(APIView):
     authentication_classes = [AuthTokenAuthentication]
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ChangePasswordRateThrottle]
 
     def post(self, request):
         current_password = request.data.get('current_password')
@@ -137,12 +142,23 @@ class UpdateEmailView(APIView):
     """Lets a logged-in user set their own recovery email — this has to be
     done proactively, while still logged in, since it's exactly what a
     password-reset request needs and there's no other way to add it later.
+
+    Requires re-entering the current password, and notifies the *old* address
+    (if one was set) that this happened — without either, anyone who
+    transiently holds a valid token (a shared device, a leaked/logged token)
+    could silently repoint recovery email to themselves and use the ordinary
+    "forgot password" flow for a permanent takeover, with no signal to the
+    real account owner that anything happened.
     """
 
     authentication_classes = [AuthTokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        current_password = request.data.get('current_password')
+        if not current_password or not request.user.check_password(current_password):
+            return Response({'detail': 'Current password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
+
         email = (request.data.get('email') or '').strip()
         if not email:
             return Response({'detail': 'Email is required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -151,8 +167,27 @@ class UpdateEmailView(APIView):
         except ValidationError:
             return Response({'detail': 'Enter a valid email address.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        old_email = request.user.email
         request.user.email = email
         request.user.save(update_fields=['email'])
+
+        if old_email and old_email != email:
+            try:
+                send_mail(
+                    subject='Apex Binary: Your account recovery email was changed',
+                    message=(
+                        f'The recovery email on your Apex Binary account was just changed from this '
+                        f'address to {email}.\n\n'
+                        "If you made this change, no action is needed. If you didn't, your account "
+                        'may be compromised — contact an admin immediately.'
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[old_email],
+                )
+            except Exception:
+                # Best-effort notice — the email change itself already succeeded and
+                # must not be undone just because this notice failed to send.
+                logger.exception('Old-email change notice failed to send to %s', old_email)
         return Response({'email': request.user.email})
 
 

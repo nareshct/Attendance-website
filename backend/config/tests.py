@@ -227,8 +227,10 @@ class UpdateEmailViewTests(TestCase):
         self.user = get_user_model().objects.create_user(username='update_email_user', password='x')
         self.factory = APIRequestFactory()
 
-    def _post(self, email):
-        request = self.factory.post('/api/auth/update-email/', {'email': email}, format='json')
+    def _post(self, email, current_password='x'):
+        request = self.factory.post(
+            '/api/auth/update-email/', {'email': email, 'current_password': current_password}, format='json',
+        )
         force_authenticate(request, user=self.user)
         return UpdateEmailView.as_view()(request)
 
@@ -245,6 +247,33 @@ class UpdateEmailViewTests(TestCase):
     def test_empty_email_is_rejected(self):
         response = self._post('')
         self.assertEqual(response.status_code, 400)
+
+    def test_wrong_current_password_is_rejected(self):
+        response = self._post('new@example.com', current_password='wrong')
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, '')
+
+    def test_missing_current_password_is_rejected(self):
+        request = self.factory.post('/api/auth/update-email/', {'email': 'new@example.com'}, format='json')
+        force_authenticate(request, user=self.user)
+        response = UpdateEmailView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
+
+    def test_changing_email_notifies_the_old_address(self):
+        self.user.email = 'old@example.com'
+        self.user.save(update_fields=['email'])
+        response = self._post('new@example.com')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('old@example.com', mail.outbox[0].to)
+
+    def test_setting_email_for_the_first_time_sends_no_notice(self):
+        # No old_email to notify — this is the normal "add a recovery email" path,
+        # not a change, so there's nowhere to send a "this changed" notice.
+        response = self._post('new@example.com')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
 
 
 class PasswordResetRequestViewTests(TestCase):

@@ -3,7 +3,9 @@ import logging
 from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.mail import send_mail
 from django.db.models import Count, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 
@@ -12,6 +14,7 @@ from clients.models import Client
 from clients.services import client_totals
 from courses.models import Course
 from enrollments.models import PaymentInstallment
+from notifications.services import notify
 from trainers.models import Trainer, TrainerCourseRate
 
 from .models import (
@@ -495,6 +498,48 @@ def calculate_payouts_for_cycle(cycle):
         raise
 
 
+def send_payout_paid_email(payout):
+    """Email a trainer their payout details the moment admin marks it paid (see
+    PayoutViewSet.mark_paid). Best-effort: a missing trainer email or an SMTP
+    failure is logged and swallowed rather than raised, so a real-world payment
+    that already went out never gets stuck un-marked just because the email
+    side of it failed.
+    """
+    email = payout.trainer.user.email
+    if not email:
+        logger.warning('No email on file for trainer %s — skipping payout-paid email.', payout.trainer.name)
+        return
+
+    carried_forward = PayoutAdjustment.objects.filter(
+        trainer=payout.trainer, applied_cycle=payout.cycle,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    lines = [
+        f'Hi {payout.trainer.name},',
+        '',
+        f'Your payout for the {payout.cycle.cycle_start} to {payout.cycle.cycle_end} billing cycle has been marked as paid.',
+        '',
+        f'Classes taken: {payout.total_classes}',
+        f'Total amount: Rs.{payout.total_amount}',
+    ]
+    if carried_forward:
+        lines.append(f'(includes Rs.{carried_forward} carried forward from a late-approved class in an earlier cycle)')
+    lines += [
+        '',
+        f'View your full earnings history at {settings.FRONTEND_URL}.',
+    ]
+
+    try:
+        send_mail(
+            subject=f'Apex Binary: Payout for {payout.cycle.cycle_start} - {payout.cycle.cycle_end} has been paid',
+            message='\n'.join(lines),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+        )
+    except Exception:
+        logger.exception('send_payout_paid_email failed for payout %s (trainer %s)', payout.id, payout.trainer.name)
+
+
 def calculate_client_invoices_for_cycle(cycle):
     """
     For each B2B client with present attendance in this cycle: group by course,
@@ -533,6 +578,22 @@ def calculate_client_invoices_for_cycle(cycle):
                 defaults={'total_classes': total_classes, 'total_amount': total_amount},
             )
             invoices.append(invoice)
+            # client.user is nullable (portal access is opt-in, see Client.user's
+            # docstring) — a client with no login simply has nowhere to be notified.
+            # Isolated in its own try/except, same reasoning as
+            # send_payout_paid_email's: this whole function runs inside
+            # BillingCycleViewSet.close()'s transaction, so an unguarded failure here
+            # would roll back every trainer's payout and every client's invoice for
+            # the entire cycle, not just this one notification.
+            if client.user_id:
+                try:
+                    notify(
+                        client.user, 'invoice_issued',
+                        f'Invoice for {cycle.cycle_start} to {cycle.cycle_end}',
+                        body=f'{total_classes} classes — ₹{total_amount}.', link='/client/invoices',
+                    )
+                except Exception:
+                    logger.exception('invoice_issued notification failed for client %s, cycle %s', client.id, cycle.id)
 
         return invoices
     except Exception:

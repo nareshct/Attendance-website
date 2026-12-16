@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert } from './Alert'
 import { Button } from './Button'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
 import { useApi } from '../hooks/useApi'
 
@@ -67,8 +68,10 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
     try {
       await api(`/api/enrollments/${enrollmentId}/withdraw/`, { method: 'POST', body })
       await refreshBlockers()
+      return true
     } catch (err) {
       setRowError(key, err.message)
+      return false
     } finally {
       setBusyKey('')
     }
@@ -86,11 +89,31 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
     try {
       await api(`/api/batch-enrollments/${batchEnrollmentId}/withdraw/`, { method: 'POST', body })
       await refreshBlockers()
+      return true
     } catch (err) {
       setRowError(key, err.message)
+      return false
     } finally {
       setBusyKey('')
     }
+  }
+
+  // Gates both Withdraw actions above behind an explicit confirm step, matching
+  // the main Enrollments page's "Confirm withdrawal" flow — this inline form
+  // used to withdraw on the first click, using whatever refund amount/note
+  // happened to be typed at that moment.
+  const [confirmTarget, setConfirmTarget] = useState(null) // { kind, id, key, label, refundAmount }
+
+  function requestWithdraw(kind, id, key, label, refundAmount) {
+    setConfirmTarget({ kind, id, key, label, refundAmount })
+  }
+
+  async function confirmWithdraw() {
+    if (!confirmTarget) return
+    const ok = confirmTarget.kind === 'enrollment'
+      ? await handleWithdraw(confirmTarget.id)
+      : await handleBatchWithdraw(confirmTarget.id)
+    if (ok) setConfirmTarget(null)
   }
 
   async function handleArchive() {
@@ -113,6 +136,7 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
   const hasInfo = blockers != null && b.pending_installments.length > 0
 
   return (
+    <>
     <Modal open={open} onClose={onClose} title={`Archive ${studentName}`} maxWidthClass="max-w-lg">
       <Alert className="mb-4">{loadError}</Alert>
 
@@ -173,8 +197,13 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
                       )}
                       <div className="flex items-center justify-between mt-2">
                         <Alert>{rowErrors[key]}</Alert>
-                        <Button size="sm" disabled={busyKey === key} onClick={() => handleWithdraw(e.id)} className="ml-auto">
-                          {busyKey === key ? 'Withdrawing…' : 'Withdraw'}
+                        <Button
+                          size="sm"
+                          disabled={busyKey === key}
+                          onClick={() => requestWithdraw('enrollment', e.id, key, `${e.course_name} (batch ${e.batch_number})`, form.refund_amount)}
+                          className="ml-auto"
+                        >
+                          Withdraw
                         </Button>
                       </div>
                     </div>
@@ -217,8 +246,13 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
                       </div>
                       <div className="flex items-center justify-between mt-2">
                         <Alert>{rowErrors[key]}</Alert>
-                        <Button size="sm" disabled={busyKey === key} onClick={() => handleBatchWithdraw(be.id)} className="ml-auto">
-                          {busyKey === key ? 'Withdrawing…' : 'Withdraw'}
+                        <Button
+                          size="sm"
+                          disabled={busyKey === key}
+                          onClick={() => requestWithdraw('batch', be.id, key, be.batch_name, form.refund_amount)}
+                          className="ml-auto"
+                        >
+                          Withdraw
                         </Button>
                       </div>
                     </div>
@@ -257,5 +291,25 @@ export function ArchiveStudentModal({ open, studentId, studentName, sourceType, 
         </Button>
       </div>
     </Modal>
+
+    <ConfirmDialog
+      open={confirmTarget != null}
+      onClose={() => setConfirmTarget(null)}
+      onConfirm={confirmWithdraw}
+      title="Withdraw enrollment"
+      message={
+        confirmTarget
+          ? `Withdraw ${studentName} from ${confirmTarget.label}? This can't be undone.${
+              confirmTarget.refundAmount ? ` A refund of ₹${confirmTarget.refundAmount} will be recorded.` : ''
+            }`
+          : ''
+      }
+      confirmLabel="Confirm withdrawal"
+      busyLabel="Withdrawing…"
+      danger
+      busy={confirmTarget != null && busyKey === confirmTarget.key}
+      error={confirmTarget ? rowErrors[confirmTarget.key] : ''}
+    />
+    </>
   )
 }

@@ -8,6 +8,7 @@ import { Card, StatCard } from '../../components/Card'
 import { Modal } from '../../components/Modal'
 import { useAuth } from '../../hooks/useAuth'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 
 const EMPTY_FORM = { company_name: '', phone: '', email: '', rate_per_class: '', tagline: '' }
@@ -146,13 +147,13 @@ export default function ClientsPage() {
     setSortBy('name_asc')
   }
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add client</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Clients (B2B)</h1>
-        <Button onClick={() => { setShowForm(true); setFormError('') }}>+ Add client</Button>
-      </div>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">

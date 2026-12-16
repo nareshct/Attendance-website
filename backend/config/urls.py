@@ -58,6 +58,7 @@ urlpatterns = [
     path('api/', include('reports.urls')),
     path('api/', include('audit.urls')),
     path('api/', include('batches.urls')),
+    path('api/', include('notifications.urls')),
 ]
 
 if settings.DEBUG:

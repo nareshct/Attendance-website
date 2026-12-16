@@ -16,6 +16,7 @@ from billing.services import get_or_create_cycle, historical_rate
 from config.permissions import IsAdmin, IsAdminOrTrainer, IsTrainer
 from enrollments.models import Enrollment
 from enrollments.services import trainer_covers_enrollment
+from notifications.services import notify_admins, notify_if_near_completion
 
 from .models import Attendance, AttendanceRequest
 from .serializers import AttendanceRequestSerializer, AttendanceSerializer
@@ -185,6 +186,12 @@ class AttendanceViewSet(ModelViewSet):
             enrollment=enrollment, date=attendance_date, topic_covered=topic_covered,
             requested_by=trainer, request_type=request_type,
         )
+        notify_admins(
+            'attendance_request_submitted',
+            f'Attendance request: {trainer.name} — {enrollment.student.name}',
+            body=f'{enrollment.course.name} — {attendance_date}',
+            link='/admin/attendance-requests',
+        )
         return Response(
             {'pending_approval': True, 'detail': new_detail, 'request': AttendanceRequestSerializer(req).data},
             status=status.HTTP_202_ACCEPTED,
@@ -200,10 +207,12 @@ class AttendanceViewSet(ModelViewSet):
         # Locked for the duration of this transaction so two classes for the same
         # enrollment can't be marked concurrently and lose an increment.
         enrollment = Enrollment.objects.select_for_update().get(pk=attendance.enrollment_id)
+        old_completed = enrollment.classes_completed
         enrollment.classes_completed = F('classes_completed') + 1
         enrollment.save(update_fields=['classes_completed'])
         enrollment.refresh_from_db(fields=['classes_completed'])
         enrollment.sync_completion_status()
+        notify_if_near_completion(enrollment, old_completed)
 
     def perform_update(self, serializer):
         attendance = serializer.instance
@@ -293,26 +302,35 @@ class AttendanceRequestViewSet(ReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):
-        req = self.get_object()
-        if req.status != 'pending':
-            return Response({'detail': f'Request is already {req.status}.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Belt-and-suspenders alongside the dedupe check in AttendanceViewSet.create():
-        # a second pending request for the same (enrollment, date) can still exist from
-        # before that check was added, or if the class got marked normally in the
-        # meantime. A 'duplicate_day' request expects to find exactly one existing row
-        # (the first class it's adding a second one alongside) — anything past the
-        # 2-per-day cap, or any existing row at all for a 'late_entry' request, means
-        # this request is stale and should be denied instead of approved.
-        existing_count = Attendance.objects.filter(enrollment=req.enrollment, date=req.date).count()
-        max_before_approval = 1 if req.request_type == 'duplicate_day' else 0
-        if existing_count > max_before_approval:
-            return Response(
-                {'detail': 'A class is already recorded for this enrollment and date. Deny this request instead.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        self.get_object()  # 404 if missing, runs the standard permission checks
 
         with transaction.atomic():
+            # Locked for the duration of this transaction so two concurrent "approve"
+            # clicks (or an approve racing a deny) can't both pass the status check
+            # before either writes — see PayoutViewSet.mark_paid for the same pattern.
+            # Without this, both could create their own Attendance row for the same
+            # class, double-incrementing classes_completed and double-creating the
+            # Payout/ClientInvoice adjustments below — a trainer paid twice and a
+            # client billed twice for one real class.
+            req = AttendanceRequest.objects.select_for_update().get(pk=pk)
+            if req.status != 'pending':
+                return Response({'detail': f'Request is already {req.status}.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Belt-and-suspenders alongside the dedupe check in AttendanceViewSet.create():
+            # a second pending request for the same (enrollment, date) can still exist from
+            # before that check was added, or if the class got marked normally in the
+            # meantime. A 'duplicate_day' request expects to find exactly one existing row
+            # (the first class it's adding a second one alongside) — anything past the
+            # 2-per-day cap, or any existing row at all for a 'late_entry' request, means
+            # this request is stale and should be denied instead of approved.
+            existing_count = Attendance.objects.filter(enrollment=req.enrollment, date=req.date).count()
+            max_before_approval = 1 if req.request_type == 'duplicate_day' else 0
+            if existing_count > max_before_approval:
+                return Response(
+                    {'detail': 'A class is already recorded for this enrollment and date. Deny this request instead.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             attendance = Attendance.objects.create(
                 enrollment=req.enrollment,
                 date=req.date,
@@ -322,10 +340,12 @@ class AttendanceRequestViewSet(ReadOnlyModelViewSet):
             )
             # Locked for the duration of this transaction — see AttendanceViewSet.perform_create.
             enrollment = Enrollment.objects.select_for_update().get(pk=req.enrollment_id)
+            old_completed = enrollment.classes_completed
             enrollment.classes_completed = F('classes_completed') + 1
             enrollment.save(update_fields=['classes_completed'])
             enrollment.refresh_from_db(fields=['classes_completed'])
             enrollment.sync_completion_status()
+            notify_if_near_completion(enrollment, old_completed)
 
             req.status = 'approved'
             req.attendance = attendance

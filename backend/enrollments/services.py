@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from audit.services import log_action
+from notifications.services import notify, notify_admins
 
 from .models import (
     DAYS_OF_WEEK,
@@ -259,6 +260,29 @@ def sync_enrollment_status_after_classes_total_change(enrollment, old_classes_to
         )
 
 
+def notify_new_enrollment(enrollment):
+    """Notify the assigned trainer, and the client too for a B2B student, that a
+    new enrollment now exists. Shared by EnrollmentViewSet.perform_create() (a
+    plain new enrollment) and DemoClassViewSet.enroll() (converting a demo class
+    into one) — both create the same kind of record and must notify identically;
+    having only one of them call this directly was the bug that prompted
+    extracting it here.
+    """
+    detail = f'{enrollment.student.name} — {enrollment.course.name}'
+    notify(
+        enrollment.trainer.user, 'new_enrollment', f'New enrollment: {detail}',
+        body=f'Starts {enrollment.start_date}.', link='/trainer/my-batches',
+    )
+    # B2C students have no client at all (Student.client is null) — only a B2B
+    # student's client, if they have portal access set up, gets notified.
+    if enrollment.student.client_id and enrollment.student.client.user_id:
+        notify(
+            enrollment.student.client.user, 'new_enrollment', f'New enrollment: {detail}',
+            body=f'Starts {enrollment.start_date} with {enrollment.trainer.name}.',
+            link='/client/enrollments',
+        )
+
+
 def pause_enrollment(enrollment, start_date, reason, user):
     """Put an ongoing enrollment on hold from `start_date` onward — see
     EnrollmentPause and enrollment_blocked_for_date() below. Only valid from
@@ -276,6 +300,9 @@ def pause_enrollment(enrollment, start_date, reason, user):
         user, 'enrollment_pause', f'{enrollment.student.name} — {enrollment.course.name}',
         f'from {start_date}' + (f' — {reason}' if reason else ''),
     )
+    title = f'{enrollment.student.name} — {enrollment.course.name} paused from {start_date}'
+    notify(enrollment.trainer.user, 'enrollment_paused', title, body=reason, link='/trainer/my-batches')
+    notify_admins('enrollment_paused', title, body=reason, link='/admin/enrollments')
     return enrollment
 
 
@@ -330,6 +357,11 @@ def resume_enrollment(enrollment, resume_date, user):
     enrollment.save(update_fields=['status'])
     enrollment.sync_completion_status()
     log_action(user, 'enrollment_resume', f'{enrollment.student.name} — {enrollment.course.name}', f'from {resume_date}')
+    notify(
+        enrollment.trainer.user, 'enrollment_resumed',
+        f'{enrollment.student.name} — {enrollment.course.name} resumed from {resume_date}',
+        link='/trainer/my-batches',
+    )
     return enrollment
 
 

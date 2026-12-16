@@ -28,6 +28,7 @@ from .services import (
     cycle_revenue_totals,
     get_or_create_cycle,
     payouts_with_carried_forward,
+    send_payout_paid_email,
     snapshot_cycle_revenue,
 )
 
@@ -321,6 +322,7 @@ class PayoutViewSet(ReadOnlyModelViewSet):
             request.user, 'payout_mark_paid',
             f'{payout.trainer.name} — {payout.cycle}', f'₹{payout.total_amount}',
         )
+        send_payout_paid_email(payout)
         return Response(PayoutSerializer(payout).data)
 
     @action(detail=True, methods=['post'])
@@ -391,9 +393,14 @@ class CycleRevenueHistoryView(APIView):
     """Admin-facing: the same B2B/B2C revenue/profit breakdown as
     CycleRevenueView, for every billing cycle (most recent first) — powers the
     dashboard's revenue-by-cycle history list. Pass ?limit=N to cap it.
+
+    Capped at DEFAULT_LIMIT when the caller doesn't pass one — a new cycle is
+    created roughly every two weeks and never deleted, so an uncapped query
+    here grows forever and gets a little slower on every dashboard load.
     """
 
     permission_classes = [IsAdmin]
+    DEFAULT_LIMIT = 60  # ~2.5 years of cycles — comfortably past anything a dashboard needs at a glance
 
     def get(self, request):
         cycles = BillingCycle.objects.order_by('-cycle_start')
@@ -403,7 +410,9 @@ class CycleRevenueHistoryView(APIView):
                 limit = int(limit)
             except ValueError:
                 return Response({'detail': 'limit must be a number.'}, status=400)
-            cycles = cycles[:limit]
+        else:
+            limit = self.DEFAULT_LIMIT
+        cycles = cycles[:limit]
         return Response([cycle_revenue_totals(cycle) for cycle in cycles])
 
 

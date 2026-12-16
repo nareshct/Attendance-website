@@ -42,6 +42,16 @@ class Batch(models.Model):
     (which logs who actually ran a specific session — independent of this
     list).
 
+    `trainers` is an optional, explicit link to specific registered Trainer
+    rows — not a replacement for trainer_names (both are kept in sync by the
+    admin UI: picking an "existing trainer" adds their name to trainer_names
+    *and* their row here; typing a "new" name only touches trainer_names).
+    batches.services.batch_ids_for_trainer() trusts trainer_names for
+    portal-access matching only when a trainer's name happens to be globally
+    unique — two registered trainers sharing a name can no longer silently see
+    each other's batch just because both match the same free-text entry; an
+    admin picking the correct one explicitly here is what disambiguates.
+
     Payouts for running the batch are tracked per person — see BatchPayout
     below — the same "any number, any name" approach as trainer_names, since
     a batch can be co-taught or split across several people who each need
@@ -64,6 +74,10 @@ class Batch(models.Model):
     # (a simple delimited list, split/joined by the frontend), not a relation to any
     # other table, since these don't have to be registered trainers.
     trainer_names = models.CharField(max_length=1000, blank=True, default='')
+    # Explicit disambiguation link, set only when an admin picks "existing trainer"
+    # instead of typing a name — see this model's docstring and
+    # batches.services.batch_ids_for_trainer().
+    trainers = models.ManyToManyField('trainers.Trainer', blank=True, related_name='co_taught_batches')
     description = models.TextField(blank=True, default='')
     total_classes = models.IntegerField()
     fee_per_student = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
@@ -192,6 +206,10 @@ class BatchPayout(models.Model):
     BatchSession.conducted_by_name, not tied to the registered Trainer table.
     A batch can have any number of these (e.g. one per co-teaching trainer),
     unlike an individual Enrollment's single per-class trainer rate.
+
+    `recipient` is the same kind of optional, explicit disambiguation link as
+    Batch.trainers — set only when an admin picks "existing trainer" instead of
+    typing a name. See batches.services.batch_payouts_for_trainer().
     """
 
     PAID_STATUS_CHOICES = [
@@ -202,6 +220,9 @@ class BatchPayout(models.Model):
 
     batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name='payouts')
     recipient_name = models.CharField(max_length=255)
+    recipient = models.ForeignKey(
+        'trainers.Trainer', null=True, blank=True, on_delete=models.SET_NULL, related_name='batch_payouts',
+    )
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     paid_status = models.CharField(max_length=10, choices=PAID_STATUS_CHOICES, default='pending')
     paid_date = models.DateField(null=True, blank=True)

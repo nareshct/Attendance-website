@@ -1,9 +1,10 @@
 import uuid
 
-from django.db import IntegrityError, models, transaction
+from django.db import models
 from django.utils import timezone
 
 from clients.models import Client
+from config.models import IdSequence
 from languages.models import Language
 
 
@@ -36,25 +37,10 @@ class Student(models.Model):
             super().save(*args, **kwargs)
             return
 
-        # Retry on a unique-constraint collision — two near-simultaneous creates can
-        # both compute the same next_seq from the same "last" row before either commits.
         year = timezone.now().year
-        prefix = f'STU-{year}-'
-        for attempt in range(5):
-            last = (
-                Student.objects.filter(student_id__startswith=prefix)
-                .order_by('-student_id')
-                .first()
-            )
-            next_seq = int(last.student_id.rsplit('-', 1)[1]) + 1 if last else 1
-            self.student_id = f'{prefix}{next_seq:03d}'
-            try:
-                with transaction.atomic():
-                    super().save(*args, **kwargs)
-                return
-            except IntegrityError:
-                if attempt == 4:
-                    raise
+        next_seq = IdSequence.next_value(f'student-{year}')
+        self.student_id = f'STU-{year}-{next_seq:03d}'
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.student_id} — {self.name}'

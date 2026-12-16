@@ -46,42 +46,42 @@ import ClientInvoicesPage from './pages/client/ClientInvoicesPage'
 import ClientProfilePage from './pages/client/ClientProfilePage'
 
 const ADMIN_NAV = [
-  { to: '/admin', label: 'Dashboard', end: true },
-  { to: '/admin/students', label: 'Students' },
-  { to: '/admin/trainers', label: 'Trainers' },
-  { to: '/admin/clients', label: 'Clients' },
-  { to: '/admin/courses', label: 'Courses' },
-  { to: '/admin/languages', label: 'Languages' },
-  { to: '/admin/demo-classes', label: 'Demo Classes' },
-  { to: '/admin/enrollments', label: 'Enrollments' },
-  { to: '/admin/schedule', label: 'Schedule' },
-  { to: '/admin/batches', label: 'Batches' },
-  { to: '/admin/attendance-requests', label: 'Attendance Requests' },
-  { to: '/admin/payouts', label: 'Payouts' },
-  { to: '/admin/course-materials', label: 'Course Materials' },
-  { to: '/admin/reports', label: 'Reports' },
-  { to: '/admin/activity-log', label: 'Activity Log' },
-  { to: '/admin/profile', label: 'Profile' },
+  { to: '/admin', label: 'Dashboard', end: true, icon: 'grid' },
+  { to: '/admin/students', label: 'Students', icon: 'users' },
+  { to: '/admin/trainers', label: 'Trainers', icon: 'user-check' },
+  { to: '/admin/clients', label: 'Clients', icon: 'briefcase' },
+  { to: '/admin/courses', label: 'Courses', icon: 'book' },
+  { to: '/admin/languages', label: 'Languages', icon: 'globe' },
+  { to: '/admin/demo-classes', label: 'Demo Classes', icon: 'video' },
+  { to: '/admin/enrollments', label: 'Enrollments', icon: 'clipboard-list' },
+  { to: '/admin/schedule', label: 'Schedule', icon: 'calendar' },
+  { to: '/admin/batches', label: 'Batches', icon: 'layers' },
+  { to: '/admin/attendance-requests', label: 'Attendance Requests', icon: 'inbox' },
+  { to: '/admin/payouts', label: 'Payouts', icon: 'credit-card' },
+  { to: '/admin/course-materials', label: 'Course Materials', icon: 'folder' },
+  { to: '/admin/reports', label: 'Reports', icon: 'bar-chart' },
+  { to: '/admin/activity-log', label: 'Activity Log', icon: 'activity' },
+  { to: '/admin/profile', label: 'Profile', icon: 'user-circle' },
 ]
 
 const TRAINER_NAV = [
-  { to: '/trainer', label: 'Dashboard', end: true },
-  { to: '/trainer/my-students', label: 'My Students' },
-  { to: '/trainer/demo-classes', label: 'Demo Classes' },
-  { to: '/trainer/mark-attendance', label: 'Mark Attendance' },
-  { to: '/trainer/my-batches', label: 'My Batches' },
-  { to: '/trainer/my-earnings', label: 'My Earnings' },
-  { to: '/trainer/course-materials', label: 'Course Materials' },
-  { to: '/trainer/profile', label: 'Profile' },
+  { to: '/trainer', label: 'Dashboard', end: true, icon: 'grid' },
+  { to: '/trainer/my-students', label: 'My Students', icon: 'users' },
+  { to: '/trainer/demo-classes', label: 'Demo Classes', icon: 'video' },
+  { to: '/trainer/mark-attendance', label: 'Mark Attendance', icon: 'check-square' },
+  { to: '/trainer/my-batches', label: 'My Batches', icon: 'layers' },
+  { to: '/trainer/my-earnings', label: 'My Earnings', icon: 'wallet' },
+  { to: '/trainer/course-materials', label: 'Course Materials', icon: 'folder' },
+  { to: '/trainer/profile', label: 'Profile', icon: 'user-circle' },
 ]
 
 const CLIENT_NAV = [
-  { to: '/client', label: 'Dashboard', end: true },
-  { to: '/client/students', label: 'My Students' },
-  { to: '/client/demo-classes', label: 'Demo Classes' },
-  { to: '/client/enrollments', label: 'Enrollments' },
-  { to: '/client/invoices', label: 'Invoices' },
-  { to: '/client/profile', label: 'Profile' },
+  { to: '/client', label: 'Dashboard', end: true, icon: 'grid' },
+  { to: '/client/students', label: 'My Students', icon: 'users' },
+  { to: '/client/demo-classes', label: 'Demo Classes', icon: 'video' },
+  { to: '/client/enrollments', label: 'Enrollments', icon: 'clipboard-list' },
+  { to: '/client/invoices', label: 'Invoices', icon: 'receipt' },
+  { to: '/client/profile', label: 'Profile', icon: 'user-circle' },
 ]
 
 function TrainerShell() {
@@ -119,7 +119,7 @@ function TrainerShell() {
     return true
   })
 
-  return <Layout title="Trainer" navItems={navItems} accentClass="bg-brand-violet" />
+  return <Layout title="Trainer" navItems={navItems} />
 }
 
 function ClientShell() {
@@ -143,7 +143,7 @@ function ClientShell() {
     return true
   })
 
-  return <Layout title="Client" navItems={navItems} accentClass="bg-client" />
+  return <Layout title="Client" navItems={navItems} />
 }
 
 export default function App() {
@@ -159,7 +159,7 @@ export default function App() {
             path="/admin"
             element={
               <ProtectedRoute role="admin">
-                <Layout title="Admin" navItems={ADMIN_NAV} accentClass="bg-navy" />
+                <Layout title="Admin" navItems={ADMIN_NAV} />
               </ProtectedRoute>
             }
           >

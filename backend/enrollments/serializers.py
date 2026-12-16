@@ -156,6 +156,20 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         return ','.join(d for d in DAYS_OF_WEEK if d in days)
 
     def validate(self, attrs):
+        # Reassigning the trainer on an existing enrollment has to go through
+        # EnrollmentViewSet.transfer() — that's the only place that clears a stale
+        # trainer_rate_per_class override (so the new trainer isn't silently paid the
+        # old trainer's rate) and notifies both trainers. A plain PATCH changing this
+        # field would skip both, so it's blocked here rather than just at create time.
+        if (
+            self.instance is not None
+            and 'trainer' in attrs
+            and attrs['trainer'].id != self.instance.trainer_id
+        ):
+            raise serializers.ValidationError(
+                {'trainer': 'Use the Transfer action to reassign this enrollment to a different trainer.'}
+            )
+
         trainer = attrs.get('trainer') or getattr(self.instance, 'trainer', None)
         course = attrs.get('course') or getattr(self.instance, 'course', None)
         student = attrs.get('student') or getattr(self.instance, 'student', None)

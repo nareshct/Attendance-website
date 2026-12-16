@@ -1,0 +1,651 @@
+/* App shell — icon-rail + topbar + content, single nav surface.
+   Tokens are CSS variables so light/dark both work from the same markup. */
+
+:root {
+  --bg: #EAEEF4;
+  --surface: #FFFFFF;
+  --surface-2: #EFF2F8;
+  --surface-inset: #F5F8FC;
+  --border: #E1E6EE;
+  --border-strong: #C6CEDC;
+  --text: #0E121A;
+  --text-muted: #4F5867;
+  --text-faint: #8691A1;
+  --primary: #1B5FD9;
+  --primary-hover: #1551C3;
+  --primary-contrast: #FFFFFF;
+  --primary-soft: #E7EEFC;
+  --success: #1A8A56;
+  --success-soft: #E1F2E8;
+  --warning: #A1670B;
+  --warning-soft: #F8EFDA;
+  --danger: #C8372D;
+  --danger-soft: #FBE4E1;
+  --focus: #1B5FD9;
+
+  --r-sm: 3px;
+  --r-md: 5px;
+  --r-lg: 7px;
+  --r-xl: 10px;
+  --topbar-h: 52px;
+  --rail-w: 208px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .04);
+  --shadow-md: 0 6px 16px -6px rgba(15, 23, 42, .13), 0 2px 6px -2px rgba(15, 23, 42, .08);
+  --shadow-lg: 0 20px 48px -14px rgba(15, 23, 42, .22);
+
+  --font-shell: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-shell-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0C0F15;
+    --surface: #141922;
+    --surface-2: #1C222D;
+    --surface-inset: #10151D;
+    --border: #232B38;
+    --border-strong: #323C4C;
+    --text: #E7ECF3;
+    --text-muted: #98A2B2;
+    --text-faint: #68727F;
+    --primary: #6AA0FF;
+    --primary-hover: #83B2FF;
+    --primary-contrast: #0C0F15;
+    --primary-soft: #17243C;
+    --success: #43C98D;
+    --success-soft: #122A20;
+    --warning: #D79A3B;
+    --warning-soft: #2A2211;
+    --danger: #F07167;
+    --danger-soft: #2E1715;
+    --focus: #6AA0FF;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0C0F15;
+  --surface: #141922;
+  --surface-2: #1C222D;
+  --surface-inset: #10151D;
+  --border: #232B38;
+  --border-strong: #323C4C;
+  --text: #E7ECF3;
+  --text-muted: #98A2B2;
+  --text-faint: #68727F;
+  --primary: #6AA0FF;
+  --primary-hover: #83B2FF;
+  --primary-contrast: #0C0F15;
+  --primary-soft: #17243C;
+  --success: #43C98D;
+  --success-soft: #122A20;
+  --warning: #D79A3B;
+  --warning-soft: #2A2211;
+  --danger: #F07167;
+  --danger-soft: #2E1715;
+  --focus: #6AA0FF;
+}
+
+:root[data-theme='light'] {
+  --bg: #EAEEF4;
+  --surface: #FFFFFF;
+  --surface-2: #EFF2F8;
+  --surface-inset: #F5F8FC;
+  --border: #E1E6EE;
+  --border-strong: #C6CEDC;
+  --text: #0E121A;
+  --text-muted: #4F5867;
+  --text-faint: #8691A1;
+  --primary: #1B5FD9;
+  --primary-hover: #1551C3;
+  --primary-contrast: #FFFFFF;
+  --primary-soft: #E7EEFC;
+  --success: #1A8A56;
+  --success-soft: #E1F2E8;
+  --warning: #A1670B;
+  --warning-soft: #F8EFDA;
+  --danger: #C8372D;
+  --danger-soft: #FBE4E1;
+  --focus: #1B5FD9;
+}
+
+/* Existing pages/components predate the shell and are styled with Tailwind
+   utilities (bg-white, text-navy, bg-gray-50, text-gray-700, bg-primary-tint,
+   ...). Tailwind v4 compiles every one of those to `var(--color-*)` (see
+   index.css's `@theme` block), so re-pointing the same custom properties here
+   re-themes all of that existing Tailwind-based UI for free — no per-page or
+   per-component edits needed. --color-navy and --color-white are also used as
+   one-off *fixed* dark surfaces (Modal's backdrop, the login screen) — those
+   two call sites were switched to literal hex so they don't flip here. */
+:root[data-theme='dark'] {
+  --color-white: #141922;
+  --color-navy: #E7ECF3;
+
+  --color-gray-50: #1C222D;
+  --color-gray-100: #232B38;
+  --color-gray-200: #2B3340;
+  --color-gray-300: #3A4451;
+  --color-gray-400: #7C8696;
+  --color-gray-500: #98A2B2;
+  --color-gray-600: #AEB7C4;
+  --color-gray-700: #C9D1DC;
+  --color-gray-800: #DCE2EA;
+  --color-gray-900: #E7ECF3;
+
+  --color-primary: #6AA0FF;
+  --color-primary-hover: #83B2FF;
+  --color-primary-active: #5B8FE0;
+  --color-primary-tint: #17243C;
+  --color-primary-tint-border: #2C3B59;
+
+  --color-teal: #3FBFB0;
+  --color-teal-hover: #35A99C;
+  --color-teal-tint: #12302C;
+
+  --color-client: #D98BC9;
+  --color-client-hover: #C976B5;
+  --color-client-tint: #35202F;
+
+  --color-success: #43C98D;
+  --color-success-hover: #36B47C;
+  --color-success-tint: #122A20;
+  --color-success-tint-border: #1F4433;
+
+  --color-warning: #D79A3B;
+  --color-warning-hover: #C08A2E;
+  --color-warning-tint: #2A2211;
+  --color-warning-tint-border: #4A3A1C;
+
+  --color-error: #F07167;
+  --color-error-hover: #D85C52;
+  --color-error-tint: #2E1715;
+  --color-error-tint-border: #4A2A26;
+
+  --color-info: #5B9BD9;
+  --color-info-hover: #468BCB;
+  --color-info-tint: #152736;
+  --color-info-tint-border: #28435A;
+
+  --color-surface-sunken: #1C222D;
+  --color-text-secondary: #98A2B2;
+  --color-text-tertiary: #68727F;
+}
+
+.app-shell,
+.app-shell * {
+  box-sizing: border-box;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--rail-w) 1fr;
+  grid-template-rows: var(--topbar-h) 1fr;
+  grid-template-areas: 'rail topbar' 'rail content';
+  height: 100vh;
+  font-family: var(--font-shell);
+  color: var(--text);
+  transition: grid-template-columns .22s ease;
+}
+
+.app-shell.nav-collapsed {
+  grid-template-columns: 0px 1fr;
+}
+
+/* thin scrollbars, shared by rail / content / dropdown panels */
+.shell-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.shell-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.shell-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+}
+.shell-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Rail ---------- */
+.rail {
+  grid-area: rail;
+  min-width: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /* Horizontal inset lives on .rail-nav, not here: this element's own box is
+     what `.app-shell.nav-collapsed` shrinks to 0 width, and padding declared
+     directly on it can't shrink below its own value (it'd render ~20px wide
+     even at a 0px grid track). Padding one level down gets cropped correctly
+     by this element's overflow-x: hidden instead. */
+  padding: 10px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 10px;
+}
+
+.rail-item {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-lg);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+.rail-item :first-child {
+  flex-shrink: 0;
+}
+.rail-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.rail-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.rail-item.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.rail-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 20px;
+  border-radius: var(--r-sm);
+  background: var(--primary);
+}
+
+.rail-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Topbar ---------- */
+.topbar {
+  grid-area: topbar;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.icon-btn.is-open {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.topbar-menu-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.topbar-brand img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.topbar-brand span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.topbar-actions .icon-btn {
+  width: 34px;
+  height: 34px;
+  position: relative;
+}
+
+.notif-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.avatar-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-contrast);
+  font-size: 12px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: box-shadow .15s ease;
+}
+.avatar-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.avatar-btn.is-open {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary-soft);
+}
+
+/* ---------- Search ---------- */
+.topbar-search {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  flex-shrink: 1;
+}
+.search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-input-wrap .search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px 0 32px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-shell);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.search-input::placeholder {
+  color: var(--text-faint);
+}
+.search-input:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.search-kbd {
+  position: absolute;
+  right: 8px;
+  font-family: var(--font-shell-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 1px 5px;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .topbar-search {
+    display: none;
+  }
+}
+
+/* ---------- Dropdown panels (search results / notifications / user menu) ---------- */
+.dropdown-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lg);
+  z-index: 80;
+  overflow: hidden;
+}
+
+.search-dropdown {
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notif-panel,
+.user-panel {
+  right: 0;
+  width: 300px;
+}
+
+.dropdown-empty {
+  padding: 20px 16px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.dropdown-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  font-family: var(--font-shell);
+  color: var(--text);
+  transition: background-color .15s ease;
+  text-decoration: none;
+}
+.dropdown-item:last-child {
+  border-bottom: none;
+}
+.dropdown-item:hover {
+  background: var(--surface-2);
+}
+.dropdown-item.is-unread {
+  background: var(--primary-soft);
+}
+.dropdown-item.is-unread:hover {
+  filter: brightness(0.97);
+}
+.dropdown-item.is-unread .dropdown-item-title::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.dropdown-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.dropdown-item-meta {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.dropdown-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-faint);
+}
+.dropdown-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dropdown-header-action {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  padding: 0;
+}
+.dropdown-header-action:hover {
+  text-decoration: underline;
+}
+
+.user-panel-header {
+  padding: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.user-panel-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.user-panel-role {
+  font-size: 12px;
+  color: var(--text-faint);
+  text-transform: capitalize;
+  margin-top: 2px;
+}
+.user-panel-body {
+  padding: 8px;
+}
+.btn-signout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: none;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-family: var(--font-shell);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter .15s ease;
+}
+.btn-signout:hover {
+  filter: brightness(0.95);
+}
+
+/* ---------- Content ---------- */
+.content {
+  grid-area: content;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.content-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.content-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.content-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content-body {
+  flex: 1;
+  padding: 20px 24px;
+  color: var(--text);
+}

@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePaginatedList } from '../../hooks/usePaginatedList'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate, formatDateRange } from '../../utils/date'
@@ -865,12 +866,13 @@ export default function EnrollmentsPage() {
   )
   const enrollmentColumnCount = 9 + (hasEnrollmentActions ? 1 : 0)
 
+  useHeaderActions(
+    <Button onClick={() => { setShowForm(true); setCreateError('') }}>+ New enrollment</Button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Enrollments</h1>
-        <Button onClick={() => { setShowForm(true); setCreateError('') }}>+ New enrollment</Button>
-      </div>
 
       <Alert className="mb-4">{error}</Alert>
 

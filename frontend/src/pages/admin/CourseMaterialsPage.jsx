@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useAuth } from '../../hooks/useAuth'
 import { useApi } from '../../hooks/useApi'
+import { useHeaderActions } from '../../hooks/useHeaderActions'
 import { usePickerSearch } from '../../hooks/usePickerSearch'
 import { formatDate } from '../../utils/date'
 
@@ -177,14 +178,15 @@ export default function CourseMaterialsPage() {
     ? groups.filter((g) => g.course_name.toLowerCase().includes(query) || g.items.some((m) => m.title.toLowerCase().includes(query)))
     : groups
 
+  useHeaderActions(
+    <button onClick={() => setShowForm(true)} className="text-sm rounded-lg bg-brand-blue text-white px-4 py-2 hover:bg-blue-800">
+      + Upload PDF
+    </button>,
+    [],
+  )
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold text-navy">Course Materials</h1>
-        <button onClick={() => setShowForm(true)} className="text-sm rounded-lg bg-brand-blue text-white px-4 py-2 hover:bg-blue-800">
-          + Upload PDF
-        </button>
-      </div>
 
       {!showForm && <Alert className="mb-4">{error}</Alert>}
 

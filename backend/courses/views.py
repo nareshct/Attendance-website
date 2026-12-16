@@ -71,8 +71,8 @@ class CourseMaterialViewSet(ModelViewSet):
         # unscoped for the filter dropdown — see its get_permissions comment),
         # materials are real teaching content, so a trainer only gets courses
         # they actually have some current tie to: their own 1:1 enrollments,
-        # batches they're on (trainer_names is free text, not a relation — see
-        # batch_ids_for_trainer), or a course they're currently substitute-covering.
+        # batches they're on (see batch_ids_for_trainer), or a course they're
+        # currently substitute-covering.
         user = self.request.user
         if not user.is_staff:
             from django.utils import timezone
@@ -90,7 +90,7 @@ class CourseMaterialViewSet(ModelViewSet):
                     substitute_trainer=trainer, start_date__lte=today, end_date__gte=today,
                 ).values_list('enrollment__course_id', flat=True)
             ) | set(
-                Batch.objects.filter(id__in=batch_ids_for_trainer(trainer.name)).values_list('course_id', flat=True)
+                Batch.objects.filter(id__in=batch_ids_for_trainer(trainer)).values_list('course_id', flat=True)
             )
             qs = qs.filter(course_id__in=allowed_course_ids)
         return qs

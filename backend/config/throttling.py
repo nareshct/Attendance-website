@@ -1,4 +1,14 @@
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+
+class ChangePasswordRateThrottle(UserRateThrottle):
+    """Limits password-change attempts per authenticated account (not per IP —
+    UserRateThrottle, unlike the AnonRateThrottle classes below, since this
+    endpoint always has a real logged-in user). Without this, a valid-but-not-
+    fully-trusted token (e.g. a shared/public device) could brute-force
+    current_password at unlimited speed."""
+
+    scope = 'change_password'
 
 
 class LoginRateThrottle(AnonRateThrottle):

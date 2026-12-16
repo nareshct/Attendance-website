@@ -35,8 +35,6 @@ export default function TrainerDemoClassesPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-navy mb-6">Demo Classes</h1>
-
       <Alert className="mb-4">{error}</Alert>
 
       <div className="flex gap-2 mb-4">
