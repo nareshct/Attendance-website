@@ -1,7 +1,8 @@
 # Deploying to PythonAnywhere (free tier)
 
-This replaces the Render + Neon + Vercel setup in `README-DEPLOY.md`/`DEPLOYMENT.md`
-with a single host: PythonAnywhere serves the Django API, the Django admin, **and**
+This replaced the original Render + Neon + Vercel setup (see git history from before
+this migration if you ever need those old deploy docs back) with a single host:
+PythonAnywhere serves the Django API, the Django admin, **and**
 the built React frontend, all from one domain (`yourusername.pythonanywhere.com`).
 Database is local SQLite (PythonAnywhere's free tier can't reach an external
 Postgres host like Neon — outbound access is restricted to a small HTTPS
@@ -161,22 +162,20 @@ on `git pull` the way Render/Vercel auto-redeploy on push.
 
 ## 5. Restoring a backup
 
-Same JSON-dump restore steps as `README-DEPLOY.md` section 6 apply to
-`backup_database`'s attachment. For a `backup_files` attachment (a zip of
-`db.sqlite3` + `media/`): stop the web app (or at least don't restore while it's
-being written to), unzip, and replace `backend/db.sqlite3` and `backend/media/`
-with the extracted copies.
+For a `backup_database` attachment (a gzipped `dumpdata` JSON):
+1. Decompress it: `python -c "import gzip,shutil; shutil.copyfileobj(gzip.open('backup.json.gz','rb'), open('restore.json','wb'))"`
+2. Stop the web app (or at least avoid traffic during the restore — SQLite locks the file).
+3. `python manage.py migrate` (builds the schema if restoring into a fresh database), then `python manage.py loaddata restore.json`.
+4. Sanity-check row counts, e.g. `python manage.py shell -c "from students.models import Student; print(Student.objects.count())"`.
+5. Clean up `restore.json` afterward — don't leave decompressed data lying around.
 
-## 6. Decommissioning the old hosts
+For a `backup_files` attachment (a zip of `db.sqlite3` + `media/`): stop the web
+app, unzip, and replace `backend/db.sqlite3` and `backend/media/` with the
+extracted copies.
 
-Once PythonAnywhere is confirmed working end-to-end, there's cleanup left in the
-old setup that's deliberately **not** done as part of this change (separate step):
-- Delete/pause the Render service and Vercel project.
-- Export anything worth keeping from Neon, then delete the project.
-- Remove `render.yaml`, `frontend/vercel.json`, and `.github/workflows/db-backup.yml`
-  from the repo — the last one specifically will start failing once `DATABASE_URL`
-  no longer points at a reachable Neon instance, since it runs in GitHub's own
-  runner (not on PythonAnywhere) and has no way to reach a SQLite file living on
-  PythonAnywhere's disk.
-- Update `DEPLOYMENT.md` (or replace it) to describe the new single-host setup
-  instead of the three-piece Render/Neon/Vercel one.
+## 6. Old hosts (Render/Neon/Vercel)
+
+Retired as part of this migration — Render service, Vercel project, and Neon
+database are all deleted, and `render.yaml`, `frontend/vercel.json`,
+`.github/workflows/db-backup.yml`, `DEPLOYMENT.md`, and `backend/README-DEPLOY.md`
+have all been removed from the repo. PythonAnywhere is the only host now.
