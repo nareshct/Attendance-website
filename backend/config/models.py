@@ -3,6 +3,7 @@ import os
 
 from django.conf import settings
 from django.db import models, transaction
+from django.db.models import F
 
 
 class AuthToken(models.Model):
@@ -57,10 +58,23 @@ class IdSequence(models.Model):
         # get_or_create's own IntegrityError-and-retry already makes first-use
         # row creation safe under concurrency — the same documented-safe
         # pattern billing.services.get_or_create_cycle() relies on for
-        # BillingCycle. Only the increment itself needs the row-level lock.
+        # BillingCycle.
+        #
+        # The increment itself uses an F()-expression UPDATE rather than
+        # select_for_update()+save(): this project runs on SQLite in
+        # production (PythonAnywhere's free tier can't reach an external
+        # Postgres host), and Django's SQLite backend has
+        # has_select_for_update = False, so select_for_update() silently
+        # drops the FOR UPDATE clause there — no lock, no error. Two
+        # near-simultaneous requests would both read the same last_value and
+        # produce duplicate IDs (this is what caused the
+        # students_student.student_id UNIQUE collision in production). An
+        # UPDATE ... SET last_value = last_value + 1 computes the increment
+        # as part of one write statement evaluated against the live row, so
+        # it's race-free even without row-level locking — concurrent writers
+        # still serialize on SQLite, but neither ever works from a stale
+        # Python-held value.
         cls.objects.get_or_create(key=key)
         with transaction.atomic():
-            seq = cls.objects.select_for_update().get(key=key)
-            seq.last_value += 1
-            seq.save(update_fields=['last_value'])
-            return seq.last_value
+            cls.objects.filter(key=key).update(last_value=F('last_value') + 1)
+            return cls.objects.get(key=key).last_value
