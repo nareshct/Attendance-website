@@ -15,7 +15,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Admin UI: http://127.0.0.1:8000/admin/
+Admin UI: http://127.0.0.1:8000/master/
 
 ## What's set up (Phase 1)
 

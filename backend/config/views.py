@@ -359,7 +359,7 @@ class SearchView(APIView):
 
 
 def serve_spa(request, path=''):
-    """Catch-all for anything not matched by admin/, api/, or media/ above — React
+    """Catch-all for anything not matched by master/, api/, or media/ above — React
     Router handles routing client-side, but a *direct* hit on a sub-route (a
     password-reset email link, a bookmark, a page refresh) is a real HTTP request
     for that path, which has to resolve to the same index.html for the SPA to even

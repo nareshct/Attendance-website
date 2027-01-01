@@ -102,7 +102,7 @@ allowlist, no arbitrary TCP).
 
    Don't map `/` to `frontend/dist` — PythonAnywhere's static mappings match by
    literal file path with no fallback, so that would also swallow `/api/...` and
-   `/admin/...` requests before Django ever sees them. The SPA's `index.html` and
+   `/master/...` requests before Django ever sees them. The SPA's `index.html` and
    any client-side route (e.g. a password-reset deep link) are served by Django's
    catch-all view instead (see `serve_spa` in `config/views.py`) — that part needs
    to go through Django regardless.

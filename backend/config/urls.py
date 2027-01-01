@@ -38,7 +38,7 @@ admin.site.site_title = 'Apex Binary Admin'
 admin.site.index_title = 'Administration'
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('master/', admin.site.urls),
     path('api/auth/login/', LoginView.as_view(), name='auth-login'),
     path('api/auth/logout/', LogoutView.as_view(), name='auth-logout'),
     path('api/auth/change-password/', ChangePasswordView.as_view(), name='auth-change-password'),
